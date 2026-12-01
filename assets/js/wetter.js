@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — wetter.js
+ * Kanuhub Fahrtenbuch Beta — wetter.js
  * Lädt Wind, Pegel, Wassertemperatur und füllt Header + Wetter-Modal.
  */
 (function () {
@@ -70,28 +70,12 @@
         return '';
     }
 
-    function fmtTime(isoStr) {
-        if (!isoStr) return '';
-        const d = new Date(isoStr);
-        return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    }
-
-    function fmtDate(dateStr) {
-        if (!dateStr) return '';
-        const d = new Date(dateStr + 'T00:00:00');
-        return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-    }
-
-    function escHtml(s) {
-        return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    }
-
     // ── Header befüllen ────────────────────────────────────────────
 
     function setIconColor(id, cls) {
         const el = document.getElementById(id);
         if (!el) return;
-        el.classList.remove('kcs-wi--green', 'kcs-wi--blue', 'kcs-wi--orange', 'kcs-wi--red');
+        el.classList.remove('kh-wi--green', 'kh-wi--blue', 'kh-wi--orange', 'kh-wi--red');
         if (cls) el.classList.add(cls);
     }
 
@@ -99,7 +83,7 @@
         const wind      = data?.wind;
         const pegel     = data?.pegel;
         const watertemp = data?.watertemp;
-        const cfg       = KCS.weatherConfig || {};
+        const cfg       = KH.weatherConfig || {};
 
         const iconEl  = document.getElementById('weatherIcon');
         const tempEl  = document.getElementById('weatherTemp');
@@ -115,7 +99,7 @@
             const wcode = wind.current.windcode ?? null;
 
             if (iconEl) {
-                iconEl.className = 'bi ' + wmoIcon(wcode) + ' kcs-weather__icon';
+                iconEl.className = 'bi ' + wmoIcon(wcode) + ' kh-weather__icon';
             }
             if (tempEl && tmp !== null && tmp !== undefined)
                 tempEl.textContent = Math.round(tmp) + '°C';
@@ -130,8 +114,8 @@
                 const warn   = cfg.windWarn   ?? 25;
                 const danger = cfg.windDanger ?? 35;
                 setIconColor('weatherWindIcon',
-                    spd < warn   ? 'kcs-wi--green' :
-                    spd < danger ? 'kcs-wi--orange' : 'kcs-wi--red');
+                    spd < warn   ? 'kh-wi--green' :
+                    spd < danger ? 'kh-wi--orange' : 'kh-wi--red');
             }
         }
 
@@ -139,14 +123,14 @@
             const val = watertemp.current;
             waterEl.textContent = String(val).replace('.', ',') + ' °C';
             setIconColor('weatherWaterIcon',
-                val < (cfg.watertempWarm ?? 17) ? 'kcs-wi--blue' : 'kcs-wi--green');
+                val < (cfg.watertempWarm ?? 17) ? 'kh-wi--blue' : 'kh-wi--green');
         }
 
         if (pegel?.current_cm !== null && pegel?.current_cm !== undefined && pegelEl) {
             const val = pegel.current_cm;
             pegelEl.textContent = val + ' cm';
             setIconColor('weatherPegelIcon',
-                val < (cfg.pegelLow ?? 290) ? 'kcs-wi--orange' : 'kcs-wi--green');
+                val < (cfg.pegelLow ?? 290) ? 'kh-wi--orange' : 'kh-wi--green');
         }
     }
 
@@ -171,11 +155,11 @@
             const tmp = cur?.temp;
 
             html += `
-            <div class="kcs-weather-section">
-                <div class="kcs-weather-section__title"><i class="bi bi-wind"></i> Wind aktuell</div>
-                <div class="kcs-weather-current-row">
-                    <div class="kcs-weather-current-val">${spd !== null ? Math.round(spd) : '—'} <span class="kcs-weather-unit">km/h</span></div>
-                    <div class="kcs-weather-current-meta">
+            <div class="kh-weather-section">
+                <div class="kh-weather-section__title"><i class="bi bi-wind"></i> Wind aktuell</div>
+                <div class="kh-weather-current-row">
+                    <div class="kh-weather-current-val">${spd !== null ? Math.round(spd) : '—'} <span class="kh-weather-unit">km/h</span></div>
+                    <div class="kh-weather-current-meta">
                         ${dir !== null ? '<span>' + windArrow(dir) + ' ' + windDir(dir) + '</span>' : ''}
                         ${gst !== null && gst !== undefined ? '<span>Böen ' + Math.round(gst) + ' km/h</span>' : ''}
                         ${tmp !== null && tmp !== undefined ? '<span>' + Math.round(tmp) + '°C Luft</span>' : ''}
@@ -183,82 +167,133 @@
                     </div>
                 </div>`;
 
-            // Vorschau-Tabelle
-            const fc = wind.forecast || [];
-            if (fc.length) {
-                html += `<div class="kcs-weather-forecast">`;
-                const show = fc.slice(0, 12);
-                show.forEach(row => {
-                    const d = row.dir !== null ? windArrow(row.dir) : '';
-                    const s = row.speed !== null ? Math.round(row.speed) : '—';
-                    const g = row.gust  !== null ? Math.round(row.gust)  : null;
-                    const ic = wmoIcon(row.wcode ?? null);
-                    html += `
-                    <div class="kcs-weather-forecast-row">
-                        <span class="kcs-wf-time">${fmtTime(row.time)}</span>
-                        <span class="kcs-wf-wicon"><i class="bi ${ic}"></i></span>
-                        <span class="kcs-wf-arrow">${escHtml(d)}</span>
-                        <span class="kcs-wf-speed">${s} km/h</span>
-                        ${g !== null ? `<span class="kcs-wf-gust">↑${g}</span>` : '<span></span>'}
-                        <span class="kcs-wf-bft">${windBft(row.speed)}</span>
-                    </div>`;
-                });
-                html += `</div>`;
-            }
+            // Vorhersage heute + morgen als Diagramm
+            html += `<div class="kh-chart-host" id="chartWind"></div>`;
             html += `</div>`;
         }
 
         // ── Wassertemperatur ─────────────────────────────────────
         if (watertemp) {
-            const hist7 = (watertemp.history || []).slice(0, 7);
             html += `
-            <div class="kcs-weather-section">
-                <div class="kcs-weather-section__title"><i class="bi bi-thermometer-half"></i> Wassertemperatur</div>
-                <div class="kcs-weather-current-row">
-                    <div class="kcs-weather-current-val">${watertemp.current !== null ? String(watertemp.current).replace('.', ',') : '—'} <span class="kcs-weather-unit">°C</span></div>
-                </div>`;
-            if (hist7.length > 1) {
-                html += `<div class="kcs-weather-history">`;
-                hist7.forEach((r, i) => {
-                    if (i === 0) return; // aktuell schon oben
-                    html += `<div class="kcs-weather-history-row">
-                        <span>${fmtDate(r.date)}</span>
-                        <span>${String(r.value).replace('.', ',')} °C</span>
-                    </div>`;
-                });
-                html += `</div>`;
-            }
-            html += `</div>`;
+            <div class="kh-weather-section">
+                <div class="kh-weather-section__title"><i class="bi bi-thermometer-half"></i> Wassertemperatur</div>
+                <div class="kh-weather-current-row">
+                    <div class="kh-weather-current-val">${watertemp.current !== null ? String(watertemp.current).replace('.', ',') : '—'} <span class="kh-weather-unit">°C</span></div>
+                </div>
+                <div class="kh-chart-host" id="chartWatertemp"></div>
+            </div>`;
         }
 
         // ── Pegel ────────────────────────────────────────────────
         if (pegel) {
-            const hist7 = (pegel.history || []).slice(0, 7);
             html += `
-            <div class="kcs-weather-section">
-                <div class="kcs-weather-section__title"><i class="bi bi-water"></i> Pegel</div>
-                <div class="kcs-weather-current-row">
-                    <div class="kcs-weather-current-val">${pegel.current_cm !== null ? pegel.current_cm : '—'} <span class="kcs-weather-unit">cm ü.A.</span></div>
-                </div>`;
-            if (hist7.length > 1) {
-                html += `<div class="kcs-weather-history">`;
-                hist7.forEach((r, i) => {
-                    if (i === 0) return;
-                    html += `<div class="kcs-weather-history-row">
-                        <span>${fmtDate(r.date)}</span>
-                        <span>${r.value} cm</span>
-                    </div>`;
-                });
-                html += `</div>`;
-            }
-            html += `</div>`;
+            <div class="kh-weather-section">
+                <div class="kh-weather-section__title"><i class="bi bi-water"></i> Pegel</div>
+                <div class="kh-weather-current-row">
+                    <div class="kh-weather-current-val">${pegel.current_cm !== null ? pegel.current_cm : '—'} <span class="kh-weather-unit">cm ü.A.</span></div>
+                </div>
+                <div class="kh-chart-host" id="chartPegel"></div>
+            </div>`;
         }
 
         if (!html) {
-            html = '<div class="kcs-sp-empty">Keine Wetterdaten verfügbar</div>';
+            html = '<div class="kh-sp-empty">Keine Wetterdaten verfügbar</div>';
         }
 
         body.innerHTML = html;
+        renderCharts(data);
+    }
+
+    // ── Diagramme ──────────────────────────────────────────────────
+
+    // Serienfarben: eine Blau-Rampe fuer Wind/Boeen (gleicher Farbton,
+    // zwei Helligkeitsstufen — Identitaet kommt zusaetzlich aus Legende und
+    // Tooltip), Teal fuer die Wassertemperatur. Schwellen tragen Statusfarben.
+    const C = {
+        wind:  '#0369A1',
+        gust:  '#38BDF8',
+        water: '#0891B2',
+        pegel: '#0369A1',
+        warn:  '#B45309',
+        danger:'#B91C1C',
+    };
+
+    const WEEKDAY = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+
+    function renderCharts(data) {
+        if (!window.KH?.chart) return;
+        const cfg = KH.weatherConfig || {};
+
+        // ── Wind: Mittelwind + Boeen, heute und morgen ────────────
+        const host = document.getElementById('chartWind');
+        const fc   = data?.wind?.forecast || [];
+        if (host && fc.length > 1) {
+            // Fenster: ab jetzt bis Ende des Folgetags
+            const until = new Date();
+            until.setDate(until.getDate() + 1);
+            until.setHours(23, 59, 59, 999);
+
+            const pts = fc.map(r => ({ t: new Date(r.time).getTime(), r }))
+                          .filter(p => isFinite(p.t) && p.t <= until.getTime());
+
+            KH.chart.line(host, {
+                unit: 'km/h',
+                ariaLabel: 'Windvorhersage für heute und morgen in km/h',
+                yMin: 0,
+                table: false,
+                series: [
+                    { label: 'Wind', color: C.wind, unit: 'km/h', area: true,
+                      points: pts.map(p => ({ t: p.t, y: p.r.speed })) },
+                    { label: 'Böen', color: C.gust, unit: 'km/h',
+                      points: pts.map(p => ({ t: p.t, y: p.r.gust })) },
+                ],
+                thresholds: [
+                    { value: cfg.windWarn   ?? 25, label: 'Warnung', color: C.warn },
+                    { value: cfg.windDanger ?? 35, label: 'Gefahr',  color: C.danger },
+                ],
+                // Wochentag mit auf die Achse — ueber zwei Tage waere eine
+                // reine Uhrzeit mehrdeutig.
+                xFormat: d => WEEKDAY[d.getDay()] + ' ' + d.getHours() + ' Uhr',
+                tFormat: d => WEEKDAY[d.getDay()] + ' '
+                            + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+            });
+        }
+
+        // ── Wassertemperatur: Verlauf ─────────────────────────────
+        drawHistory('chartWatertemp', data?.watertemp?.history, {
+            unit: '°C', color: C.water, label: 'Wassertemperatur',
+            ariaLabel: 'Verlauf der Wassertemperatur in Grad Celsius',
+        });
+
+        // ── Pegel: Verlauf, mit Niedrigwasser-Schwelle ────────────
+        drawHistory('chartPegel', data?.pegel?.history, {
+            unit: 'cm', color: C.pegel, label: 'Pegel',
+            ariaLabel: 'Verlauf des Pegelstands in Zentimetern',
+            thresholds: [{ value: cfg.pegelLow ?? 290, label: 'Niedrig', color: C.warn }],
+        });
+    }
+
+    /** History-Arrays ([{date,value}], neueste zuerst) als Verlaufschart. */
+    function drawHistory(hostId, history, opt) {
+        const host = document.getElementById(hostId);
+        if (!host) return;
+
+        const pts = (history || [])
+            .map(r => ({ t: new Date(r.date + 'T12:00:00').getTime(), y: Number(r.value) }))
+            .filter(p => isFinite(p.t) && isFinite(p.y))
+            .sort((a, b) => a.t - b.t);
+
+        if (pts.length < 2) { host.remove(); return; }
+
+        KH.chart.line(host, {
+            unit: opt.unit,
+            ariaLabel: opt.ariaLabel,
+            thresholds: opt.thresholds,
+            series: [{ label: opt.label, color: opt.color, unit: opt.unit, area: true, points: pts }],
+            xFormat: d => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }),
+            tFormat: d => WEEKDAY[d.getDay()] + ' '
+                        + d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }),
+        });
     }
 
     // ── Open-Meteo client-seitig fetchen ──────────────────────────
@@ -284,9 +319,10 @@
         const temps  = om.hourly.temperature_2m    || [];
         const wcodes = om.hourly.weathercode       || [];
 
+        // 48 Stunden = heute + Folgetag (forecast_days=2 liefert genau das)
         const nowMs   = Date.now();
         const forecast = [];
-        for (let i = 0; i < times.length && forecast.length < 24; i++) {
+        for (let i = 0; i < times.length && forecast.length < 48; i++) {
             if (new Date(times[i]).getTime() < nowMs - 1800000) continue;
             forecast.push({ time: times[i], speed: speeds[i] ?? null,
                             dir: dirs[i] ?? null, gust: gusts[i] ?? null,
@@ -308,7 +344,7 @@
             if (ageH < 4) return currentData;
         }
 
-        const cfg = KCS.weatherConfig || {};
+        const cfg = KH.weatherConfig || {};
         const lat = cfg.lat || '47.67';
         const lon = cfg.lon || '9.17';
 
@@ -320,7 +356,7 @@
             const form = new FormData();
             form.append('type', 'wind');
             form.append('data', JSON.stringify(wind));
-            const saveRes = await fetch(KCS.apiBase + '/weather/save.php',
+            const saveRes = await fetch(KH.apiBase + '/weather/save.php',
                                         { method: 'POST', body: form });
             const saved = await saveRes.json();
 
@@ -338,7 +374,7 @@
 
     async function loadWeather() {
         try {
-            let data = await KCS.api('/weather/data.php');
+            let data = await KH.api('/weather/data.php');
             data     = await maybeRefreshWind(data);
             _lastData = data;
             updateHeader(data);
@@ -356,11 +392,27 @@
             strip.style.cursor = 'pointer';
             strip.addEventListener('click', () => {
                 if (_lastData) renderModal(_lastData);
-                KCS.openModal('wetterModal');
+                KH.openModal('wetterModal');
+            });
+        }
+
+        // Charts brauchen die echte Breite — im verborgenen Modal ist
+        // clientWidth 0. Deshalb nach dem Einblenden und bei Resize neu zeichnen.
+        const modal = document.getElementById('wetterModal');
+        if (modal) {
+            modal.addEventListener('shown.bs.modal', () => {
+                if (_lastData) renderCharts(_lastData);
+            });
+
+            let resizeTimer = null;
+            window.addEventListener('resize', () => {
+                if (!modal.classList.contains('show') || !_lastData) return;
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => renderCharts(_lastData), 150);
             });
         }
     });
 
-    document.addEventListener('kcs:poll', loadWeather);
+    document.addEventListener('kh:poll', loadWeather);
 
 })();

@@ -11,12 +11,7 @@ require_once __DIR__ . '/../../includes/functions.php';
 try {
     $db = Database::getInstance()->getConnection();
 
-    // Alte Reservierungen aufräumen (abgelaufene)
-    $cleanupQuery = "
-        DELETE FROM boat_reservations
-        WHERE reservation_end < NOW()
-    ";
-    $db->exec($cleanupQuery);
+    // Abgelaufene Reservierungen bleiben als Historie erhalten — der WHERE-Filter unten blendet sie aus.
 
     $query = "
         SELECT
@@ -58,6 +53,6 @@ try {
     jsonResponse(['success' => true, 'reservations' => $reservations]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/boats/reserved.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/boats/reserved.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Reservierungen konnten nicht geladen werden'], 500);
 }

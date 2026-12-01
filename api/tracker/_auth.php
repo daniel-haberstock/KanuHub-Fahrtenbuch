@@ -90,7 +90,7 @@ function trackerAuth(): array {
     try {
         $db = Database::getInstance()->getConnection();
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch tracker auth] db: ' . $e->getMessage());
+        error_log('[Kanuhub tracker auth] db: ' . $e->getMessage());
         trackerFail(500, 'db_error', 'database unavailable');
     }
 
@@ -123,7 +123,7 @@ function trackerAuth(): array {
         if ($e->getCode() === '23000') {
             trackerFail(401, 'replay', 'nonce reused', ['tid' => $trackerId]);
         }
-        error_log('[Fahrtenbuch tracker auth] nonce insert: ' . $e->getMessage());
+        error_log('[Kanuhub tracker auth] nonce insert: ' . $e->getMessage());
         trackerFail(500, 'db_error', 'nonce store failed');
     }
 

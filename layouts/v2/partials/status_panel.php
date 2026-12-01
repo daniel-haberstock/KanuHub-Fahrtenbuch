@@ -1,41 +1,41 @@
 <?php
 // Task 06: status_panel.php — Auf dem Wasser, Reservierungen, Schäden
 ?>
-<div class="kcs-status-panel" id="statusPanel">
+<div class="kh-status-panel" id="statusPanel">
 
     <!-- Auf dem Wasser -->
-    <section class="kcs-sp-section">
-        <div class="kcs-sp-heading kcs-sp-heading--teal">
-            <span class="kcs-live-dot"></span>
+    <section class="kh-sp-section">
+        <div class="kh-sp-heading kh-sp-heading--teal">
+            <span class="kh-live-dot"></span>
             <span>Auf dem Wasser</span>
-            <span class="kcs-sp-count" id="countOnWater">0</span>
+            <span class="kh-sp-count" id="countOnWater">0</span>
         </div>
-        <div id="activeTrips" class="kcs-sp-list">
-            <div class="kcs-loading kcs-loading--sm"><i class="bi bi-arrow-clockwise kcs-spin"></i></div>
+        <div id="activeTrips" class="kh-sp-list">
+            <div class="kh-loading kh-loading--sm"><i class="bi bi-arrow-clockwise kh-spin"></i></div>
         </div>
     </section>
 
     <!-- Reservierungen -->
-    <section class="kcs-sp-section">
-        <div class="kcs-sp-heading kcs-sp-heading--amber">
+    <section class="kh-sp-section">
+        <div class="kh-sp-heading kh-sp-heading--amber">
             <i class="bi bi-calendar-check"></i>
             <span>Reservierungen</span>
-            <span class="kcs-sp-count" id="countReserved">0</span>
+            <span class="kh-sp-count" id="countReserved">0</span>
         </div>
-        <div id="activeReservations" class="kcs-sp-list">
-            <div class="kcs-loading kcs-loading--sm"><i class="bi bi-arrow-clockwise kcs-spin"></i></div>
+        <div id="activeReservations" class="kh-sp-list">
+            <div class="kh-loading kh-loading--sm"><i class="bi bi-arrow-clockwise kh-spin"></i></div>
         </div>
     </section>
 
     <!-- Schäden / Wartung -->
-    <section class="kcs-sp-section">
-        <div class="kcs-sp-heading kcs-sp-heading--red">
+    <section class="kh-sp-section">
+        <div class="kh-sp-heading kh-sp-heading--red">
             <i class="bi bi-tools"></i>
-            <span>Schäden / Wartung</span>
-            <span class="kcs-sp-count" id="countDamaged">0</span>
+            <span>Schäden</span>
+            <span class="kh-sp-count" id="countDamaged">0</span>
         </div>
-        <div id="damagedBoats" class="kcs-sp-list">
-            <div class="kcs-loading kcs-loading--sm"><i class="bi bi-arrow-clockwise kcs-spin"></i></div>
+        <div id="damagedBoats" class="kh-sp-list">
+            <div class="kh-loading kh-loading--sm"><i class="bi bi-arrow-clockwise kh-spin"></i></div>
         </div>
     </section>
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Tracker-Konfiguration (Geofence, Schwellen, Firmware)
+ * Kanuhub Fahrtenbuch - Tracker-Konfiguration (Geofence, Schwellen, Firmware)
  */
 
 require_once __DIR__ . '/auth_check.php';

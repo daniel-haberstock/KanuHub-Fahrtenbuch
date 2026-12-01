@@ -3,32 +3,32 @@
  * Multi-Wort-Suche, scrollbar, Touch-freundlich
  */
 
-function _kcsAcFindExact(source, text) {
-    if (!text || !window.kcsAcData || !window.kcsAcData[source]) return null;
-    return window.kcsAcData[source].find(function(item) {
+function _khAcFindExact(source, text) {
+    if (!text || !window.khAcData || !window.khAcData[source]) return null;
+    return window.khAcData[source].find(function(item) {
         return item.text === text;
     }) || null;
 }
 
-function _kcsAcInit(input) {
-    if (input._kcsAcReady) return;
-    input._kcsAcReady = true;
+function _khAcInit(input) {
+    if (input._khAcReady) return;
+    input._khAcReady = true;
 
     var $input = $(input);
     var source = $input.attr('data-ac-source');
     if (!source) return;
 
-    var $wrapper = $('<div class="kcs-autocomplete"></div>');
+    var $wrapper = $('<div class="kh-autocomplete"></div>');
     $input.before($wrapper);
     $wrapper.append($input);
 
-    var $dropdown = $('<div class="kcs-autocomplete-dropdown"></div>');
+    var $dropdown = $('<div class="kh-autocomplete-dropdown"></div>');
     $wrapper.append($dropdown);
 
     var activeIndex = -1;
 
     function showResults(query) {
-        var data = (window.kcsAcData && window.kcsAcData[source]) || [];
+        var data = (window.khAcData && window.khAcData[source]) || [];
         var q = (query || '').toLowerCase().trim();
 
         var filtered;
@@ -50,13 +50,13 @@ function _kcsAcInit(input) {
 
         var html = '';
         filtered.forEach(function(item, idx) {
-            html += '<div class="kcs-autocomplete-item" data-index="' + idx + '">' +
-                    _kcsAcHighlight(item.text, q) + '</div>';
+            html += '<div class="kh-autocomplete-item" data-index="' + idx + '">' +
+                    _khAcHighlight(item.text, q) + '</div>';
         });
         $dropdown.html(html).addClass('show');
         activeIndex = -1;
 
-        $dropdown.find('.kcs-autocomplete-item').on('click touchend', function(e) {
+        $dropdown.find('.kh-autocomplete-item').on('click touchend', function(e) {
             e.preventDefault();
             e.stopPropagation();
             var idx = parseInt($(this).attr('data-index'));
@@ -64,13 +64,13 @@ function _kcsAcInit(input) {
             if (selected) {
                 $input.val(selected.text);
                 $dropdown.removeClass('show').empty();
-                $input.trigger('kcs:select', [selected]);
+                $input.trigger('kh:select', [selected]);
                 $input.trigger('input');
             }
         });
     }
 
-    function _kcsAcHighlight(text, query) {
+    function _khAcHighlight(text, query) {
         if (!query) return text;
         var words = query.split(/\s+/).filter(function(w) { return w.length > 0; });
         var result = text;
@@ -85,7 +85,7 @@ function _kcsAcInit(input) {
     $input.on('input', function() { showResults($input.val()); });
 
     $input.on('keydown', function(e) {
-        var items = $dropdown.find('.kcs-autocomplete-item');
+        var items = $dropdown.find('.kh-autocomplete-item');
         if (!items.length || !$dropdown.hasClass('show')) return;
         if (e.keyCode === 40) {
             e.preventDefault();
@@ -118,14 +118,14 @@ function _kcsAcInit(input) {
 
 // Autocomplete für vorhandene und dynamisch erstellte Felder
 $(document).ready(function() {
-    $('.kcs-ac-input').each(function() { _kcsAcInit(this); });
+    $('.kh-ac-input').each(function() { _khAcInit(this); });
 
     var observer = new MutationObserver(function(mutations) {
         mutations.forEach(function(mutation) {
             mutation.addedNodes.forEach(function(node) {
                 if (node.nodeType === 1) {
-                    if ($(node).hasClass('kcs-ac-input')) _kcsAcInit(node);
-                    $(node).find('.kcs-ac-input').each(function() { _kcsAcInit(this); });
+                    if ($(node).hasClass('kh-ac-input')) _khAcInit(node);
+                    $(node).find('.kh-ac-input').each(function() { _khAcInit(this); });
                 }
             });
         });

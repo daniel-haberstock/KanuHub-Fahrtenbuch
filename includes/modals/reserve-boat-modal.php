@@ -13,7 +13,7 @@
                     <!-- Bootsauswahl -->
                     <div class="mb-3">
                         <label for="reserve_boat" class="form-label required">Boot</label>
-                        <input type="text" class="form-control kcs-ac-input" id="reserve_boat"
+                        <input type="text" class="form-control kh-ac-input" id="reserve_boat"
                                data-ac-source="reserveBoats"
                                placeholder="Boot suchen..." autocomplete="off" required>
                         <input type="hidden" id="reserve_boat_id" name="boat">
@@ -22,7 +22,7 @@
                     <!-- Mitglied -->
                     <div class="mb-3">
                         <label for="reserve_member" class="form-label required">Mitglied</label>
-                        <input type="text" class="form-control kcs-ac-input" id="reserve_member" name="member_name"
+                        <input type="text" class="form-control kh-ac-input" id="reserve_member" name="member_name"
                                data-ac-source="members"
                                placeholder="Mitglied suchen..." autocomplete="off" required>
                         <input type="hidden" id="reserve_member_id" name="member_id">

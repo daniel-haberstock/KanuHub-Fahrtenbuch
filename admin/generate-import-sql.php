@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - SQL Generator für alte EFA-Daten
+ * Kanuhub Fahrtenbuch - SQL Generator für alte EFA-Daten
  *
  * Dieses Script liest die XML-Dateien aus /alte_daten/ und generiert
  * SQL INSERT-Statements zum einmaligen Import der Daten.
@@ -18,10 +18,10 @@ $outputFile = __DIR__ . '/../database/import_generated.sql';
 $nowMs = time() * 1000;
 
 $sql = "-- ============================================================\n";
-$sql .= "-- Fahrtenbuch - Generierter Import aus alten EFA-Daten\n";
+$sql .= "-- Kanuhub Fahrtenbuch - Generierter Import aus alten EFA-Daten\n";
 $sql .= "-- Generiert am: " . date('Y-m-d H:i:s') . "\n";
 $sql .= "-- ============================================================\n\n";
-$sql .= "USE fahrtenbuch;\n\n";
+$sql .= "USE kh_fahrtenbuch;\n\n";
 
 // ============================================================
 // 1. GEWÄSSER IMPORTIEREN
@@ -61,8 +61,8 @@ $destinationsXml = simplexml_load_file($baseDir . 'destinations.xml');
 
 foreach ($destinationsXml->Record as $record) {
     $name = (string)$record->Name;
-    $start = isset($record->Start) ? (string)$record->Start : 'Verein';
-    $end = isset($record->End) ? (string)$record->End : 'Verein';
+    $start = isset($record->Start) ? (string)$record->Start : 'KH';
+    $end = isset($record->End) ? (string)$record->End : 'KH';
     $distance = isset($record->Distance) ? (string)$record->Distance : '';
     $roundtrip = isset($record->Roundtrip) && (string)$record->Roundtrip === 'true' ? 1 : 0;
     $startIsBoathouse = isset($record->StartIsBoathouse) && (string)$record->StartIsBoathouse === 'true' ? 1 : 0;
@@ -260,4 +260,4 @@ echo "- Strecken: " . count($destinationsXml->Record) . "\n";
 echo "- Personen: " . count($membersList) . " (gültig)\n";
 echo "- Boote: analysiert\n\n";
 echo "Nächster Schritt:\n";
-echo "mysql -u username -p fahrtenbuch < database/import_generated.sql\n";
+echo "mysql -u username -p kh_fahrtenbuch < database/import_generated.sql\n";

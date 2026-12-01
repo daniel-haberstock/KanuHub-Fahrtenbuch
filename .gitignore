@@ -1,31 +1,25 @@
-# ── lokale Konfiguration ─────────────────────────────────
-config/config.php
-config/layout.php
+# Geheimnisse (Konfiguration kommt aus Umgebungsvariablen, config/config.php ist versioniert)
+.env
+**/.htpasswd
 
-# ── Logs & Cache ─────────────────────────────────────────
-logs/
+# Laufzeitdaten
+uploads/**
+!uploads/**/
+!uploads/**/index.html
+!uploads/**/.htaccess
+logs/*
+!logs/.htaccess
+data/
 *.log
 
-# ── Optionale Hardware-/Plugin-Sachen (lokal, NICHT online) ─
-Optional_nicht_auf_webserver_speichern/
-
-# ── Admin .htpasswd (nie ins Repo) ───────────────────────
-admin/.htpasswd
-
-# ── PHP-Mailer Cache, OS-Mist ────────────────────────────
-.DS_Store
-Thumbs.db
-nbproject/
-.idea/
-.vscode/
-*.swp
-
-# ── Composer (falls später) ──────────────────────────────
-/vendor/
-
-# ── Backups & temporäre SQL-Dumps ────────────────────────
+# Backups
 *.sql.bak
 backup/
 
-# ── Generierte Daten (Demo-Profilbilder etc.) ────────────
-data/
+# IDE / OS
+nbproject/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

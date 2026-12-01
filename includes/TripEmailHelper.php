@@ -47,14 +47,18 @@ class TripEmailHelper
         $body = self::buildEmailBody($member['first_name'], $type, $data, $referenceKey);
 
         // ── E-Mail versenden ──────────────────────────────────────────────
+        if (!defined('EMAIL_SERVER') || EMAIL_SERVER === '') {
+            throw new \RuntimeException('E-Mail-Versand nicht konfiguriert (SMTP_HOST leer)');
+        }
         $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
         $mail->isSMTP();
         $mail->Host       = EMAIL_SERVER;
-        $mail->SMTPAuth   = true;
+        $mail->SMTPAuth   = (NOTIFY_MAIL_PASSWORD !== '');
         $mail->Username   = NOTIFY_MAIL_FROM;
         $mail->Password   = NOTIFY_MAIL_PASSWORD;
-        $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = 587;
+        $mail->SMTPSecure = (NOTIFY_MAIL_PASSWORD !== '') ? \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS : '';
+        $mail->SMTPAutoTLS = (NOTIFY_MAIL_PASSWORD !== '');
+        $mail->Port       = defined('EMAIL_PORT') ? (int)EMAIL_PORT : 587;
         $mail->CharSet    = 'UTF-8';
 
         $mail->setFrom(NOTIFY_MAIL_FROM, NOTIFY_MAIL_FROM_NAME);

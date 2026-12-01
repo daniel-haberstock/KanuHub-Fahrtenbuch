@@ -125,6 +125,6 @@ try {
     ]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch tracker enroll] ' . $e->getMessage());
+    error_log('[Kanuhub tracker enroll] ' . $e->getMessage());
     enrollFail(500, 'db_error', 'internal error');
 }

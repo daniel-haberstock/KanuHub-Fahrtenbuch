@@ -15,8 +15,8 @@ function openFeedbackModal() {
     $('#feedbackCloseBtn').text('Abbrechen');
     _feedbackMemberFirstName = '';
 
-    // kcs:select-Handler: Member-ID setzen + Vorname merken
-    $('#feedback_member').off('kcs:select').on('kcs:select', function(e, item) {
+    // kh:select-Handler: Member-ID setzen + Vorname merken
+    $('#feedback_member').off('kh:select').on('kh:select', function(e, item) {
         $('#feedback_member_id').val(item ? item.id : '');
         if (item && item.text) {
             // Text-Format: "Vorname Nachname (Mitgliedsnr.)" → ersten Teil nehmen

@@ -16,7 +16,7 @@
                     <div class="mb-3">
                         <label for="damage_boat" class="form-label required">Boot</label>
                         <select class="form-select" id="damage_boat" name="boat" required size="7">
-                            <option value="">-- Boot auswählen (nur Fahrtenbuch Boote) --</option>
+                            <option value="">-- Boot auswählen (nur Kanuhub Boote) --</option>
                         </select>
                     </div>
 
@@ -27,6 +27,20 @@
                             <option value="">-- Schadensart auswählen --</option>
                             <option value="Boot eingeschränkt nutzbar">Boot eingeschränkt nutzbar</option>
                             <option value="Boot nicht nutzbar">Boot nicht nutzbar</option>
+                        </select>
+                    </div>
+
+                    <!-- Betroffenes Bauteil -->
+                    <div class="mb-3">
+                        <label for="damage_category" class="form-label">Betroffen</label>
+                        <select class="form-select" id="damage_category" name="damage_category">
+                            <option value="">-- optional --</option>
+                            <option>Rumpf</option>
+                            <option>Cockpit</option>
+                            <option>Sitz</option>
+                            <option>Steuer</option>
+                            <option>Paddel</option>
+                            <option>Sonstiges</option>
                         </select>
                     </div>
 

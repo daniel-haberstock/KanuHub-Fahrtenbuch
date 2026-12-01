@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Fahrt nachträglich bearbeiten
+ * Kanuhub Fahrtenbuch – Fahrt nachträglich bearbeiten
  *
  * Wird als separates Fenster geöffnet (window.open).
  * Erfordert aktive Session aus /statistik/.
@@ -45,7 +45,7 @@ try {
     $stmt = $db->prepare("
         SELECT t.id, t.start_date, t.start_time, t.end_date, t.end_time,
                t.route_custom, t.distance, t.comments, t.is_completed,
-               t.boat_id, COALESCE(t.boat_name, b.boat_name, '–') AS boot_name
+               t.boat_id, t.session_group_id, COALESCE(t.boat_name, b.boat_name, '–') AS boot_name
         FROM trips t
         JOIN trip_crew tc ON t.id = tc.trip_id
         LEFT JOIN boats b ON t.boat_id = b.id
@@ -58,6 +58,10 @@ try {
     if (!$trip) {
         throw new RuntimeException('Fahrt nicht gefunden oder du bist kein Crew-Mitglied dieser Fahrt.');
     }
+
+    // Hinweis (kein Block): Bei Wanderfahrt-/Regatta-Etappen wird ein Banner
+    // angezeigt — die Etappe bleibt aber editierbar (Distanz/Strecke nachtragen).
+    $isEtappe = !empty($trip['session_group_id']);
 
     // POST: Speichern
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
@@ -97,7 +101,7 @@ try {
     }
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch statistik/bearbeiten.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub statistik/bearbeiten.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $error = $e->getMessage() ?: get_class($e);
 }
 ?>
@@ -106,7 +110,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fahrt bearbeiten –</title>
+    <title>Fahrt bearbeiten – Kanuhub</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
@@ -151,6 +155,14 @@ try {
 
         <?php if ($error): ?>
             <div class="alert alert-danger py-2"><i class="bi bi-exclamation-circle"></i> <?= htmlspecialchars($error) ?></div>
+        <?php endif; ?>
+
+        <?php if (!empty($isEtappe)): ?>
+            <div class="alert alert-info py-2 small">
+                <i class="bi bi-signpost-2"></i> Diese Fahrt ist eine <strong>Wanderfahrt-/Regatta-Etappe</strong>.
+                Du kannst hier Distanz und Strecke korrigieren. Während einer laufenden Tour können
+                Etappen auch in der App bearbeitet werden.
+            </div>
         <?php endif; ?>
 
         <!-- Unveränderliche Info -->

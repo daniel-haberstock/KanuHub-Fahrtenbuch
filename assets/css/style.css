@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch - Stylesheet
+ * Kanuhub Fahrtenbuch - Stylesheet
  */
 
 /* Grundlegendes Layout */
@@ -402,10 +402,10 @@ html, body {
 }
 
 /* Custom Autocomplete Dropdown (ersetzt datalist für Kiosk-Chromium) */
-.kcs-autocomplete {
+.kh-autocomplete {
     position: relative;
 }
-.kcs-autocomplete-dropdown {
+.kh-autocomplete-dropdown {
     position: absolute;
     z-index: 1055;
     left: 0;
@@ -420,24 +420,24 @@ html, body {
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     display: none;
 }
-.kcs-autocomplete-dropdown.show {
+.kh-autocomplete-dropdown.show {
     display: block;
 }
-.kcs-autocomplete-item {
+.kh-autocomplete-item {
     padding: 10px 12px;
     cursor: pointer;
     font-size: 0.95rem;
     border-bottom: 1px solid #f0f0f0;
     -webkit-tap-highlight-color: rgba(0,0,0,0.1);
 }
-.kcs-autocomplete-item:last-child {
+.kh-autocomplete-item:last-child {
     border-bottom: none;
 }
-.kcs-autocomplete-item:hover,
-.kcs-autocomplete-item.active {
+.kh-autocomplete-item:hover,
+.kh-autocomplete-item.active {
     background: #e7f1ff;
 }
-.kcs-autocomplete-item .text-muted {
+.kh-autocomplete-item .text-muted {
     font-size: 0.8rem;
 }
 

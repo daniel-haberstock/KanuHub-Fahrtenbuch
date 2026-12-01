@@ -22,7 +22,7 @@ try {
     require_once __DIR__ . '/../../includes/BadgeRenderer.php';
     $badgesAvailable = true;
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch API dashboard] Badge-Klassen nicht verfügbar: ' . $e->getMessage());
+    error_log('[Kanuhub API dashboard] Badge-Klassen nicht verfügbar: ' . $e->getMessage());
 }
 
 // ── Bearer-Token prüfen ─────────────────────────────────────────────────
@@ -157,12 +157,15 @@ try {
     $stmtFahrten = $db->prepare("
         SELECT t.id, t.start_date, t.start_time, t.end_date, t.end_time,
                COALESCE(t.boat_name, b.boat_name, '–') AS boot_name,
-               t.route_custom, t.distance,
+               t.route_custom, t.distance, t.session_group_id,
+               sg.name AS tour_name, sg.event_type AS tour_event_type,
+               sg.is_completed AS tour_completed,
                DATE_FORMAT(t.start_date,'%d.%m.%Y') AS datum_fmt,
                EXISTS(SELECT 1 FROM tracker_sessions ts WHERE ts.trip_id = t.id) AS has_track
         FROM trips t
         JOIN trip_crew tc ON t.id = tc.trip_id
         LEFT JOIN boats b ON t.boat_id = b.id
+        LEFT JOIN session_groups sg ON sg.id = t.session_group_id
         WHERE tc.member_id = ? AND t.is_completed = 1
         AND t.start_date BETWEEN ? AND ?
         ORDER BY t.start_date DESC, t.start_time DESC
@@ -176,6 +179,11 @@ try {
     $badgeDetails = [];
     if ($badgesAvailable) {
         try {
+            // Selbstheilung: qualifizierte, aber noch nicht vergebene Badges
+            // nachtragen (z.B. longtrip_first nach mobil beendeter Wanderfahrt).
+            // Idempotent (INSERT IGNORE) — diese API speist App-Statistik UND
+            // das REDAXO-Statistik-Modul auf der Website.
+            BadgeChecker::checkAndAward($memberId, $db);
             $badges       = BadgeChecker::getMemberBadges($memberId, $db);
             $almostBadges = BadgeChecker::getAlmostBadges($memberId, $db);
 
@@ -190,7 +198,7 @@ try {
                 ];
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch API dashboard] Badge-Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub API dashboard] Badge-Fehler: ' . $e->getMessage());
         }
     }
 
@@ -286,7 +294,7 @@ try {
         $workEntries = $wStmt->fetchAll(PDO::FETCH_ASSOC);
         foreach ($workEntries as $we) { $workTotal += (float)$we['hours']; }
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch API dashboard] Arbeitsdienst-Fehler: ' . $e->getMessage());
+        error_log('[Kanuhub API dashboard] Arbeitsdienst-Fehler: ' . $e->getMessage());
     }
 
     // ── Antwort ─────────────────────────────────────────────────────
@@ -332,7 +340,7 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch API dashboard] Fehler: ' . $e->getMessage());
+    error_log('[Kanuhub API dashboard] Fehler: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Interner Fehler']);
 }

@@ -35,5 +35,5 @@ try {
 
 } catch (\Throwable $e) {
     error_log('[api/messages/list.php] Fehler: ' . $e->getMessage());
-    jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

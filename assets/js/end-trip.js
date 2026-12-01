@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — end-trip.js
+ * Kanuhub Fahrtenbuch Beta — end-trip.js
  * Fahrt beenden: Einzelfahrt (Strecke → Submit) und Gruppenfahrt (Gruppe → Strecke → Submit)
  * Fahrt abbrechen: Confirm → DELETE
  * Feedback-Modal nach Beenden: Badges, Crew-Stats, Club-Fortschritt, Hinweise
@@ -14,6 +14,7 @@
     let _boatName    = null;
     let _isTrailer   = false;
     let _sourceTable = 'trips';
+    let _sessionEventType = null;  // 'Regatta' → nach dem Beenden Ergebnis erfassen
 
     let _isGroup         = false;
     let _ownTripSelected = true;  // ob die eigene Fahrt mitbeendet wird
@@ -25,6 +26,13 @@
     let _routeId    = null;
     let _routeLabel = '';
     let _distance   = '';
+    let _distanceGps = false;  // km aus GPS-Track vorbelegt
+    let _endTime     = '';     // HH:MM, Standard = jetzt
+
+    // km mit deutschem Komma anzeigen, intern Punkt
+    const parseKm  = v => parseFloat(String(v ?? '').replace(',', '.')) || 0;
+    const kmToText = v => (v === '' || v == null) ? '' : String(v).replace('.', ',');
+    const nowHM    = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
     let _step = 'route';   // 'group' | 'route'
 
@@ -59,24 +67,24 @@
         function renderGroupList() {
             const anySelected = _ownTripSelected || _selectedGroupIds.size > 0;
             body().innerHTML = `
-                <p class="kcs-et-intro">
+                <p class="kh-et-intro">
                     <i class="bi bi-people-fill text-primary"></i>
                     Strecke und Kilometer werden für alle angehakten Fahrten übernommen.
                 </p>
-                <div class="kcs-et-group-list">
-                    <label class="kcs-et-group-item">
+                <div class="kh-et-group-list">
+                    <label class="kh-et-group-item">
                         <input type="checkbox" id="etOwnCb" ${_ownTripSelected ? 'checked' : ''}>
-                        <div class="kcs-et-group-info">
-                            <span class="kcs-et-group-boat">${escHtml(_boatName)}</span>
-                            <span class="kcs-et-group-hint">diese Fahrt</span>
+                        <div class="kh-et-group-info">
+                            <span class="kh-et-group-boat">${escHtml(_boatName)}</span>
+                            <span class="kh-et-group-hint">diese Fahrt</span>
                         </div>
                     </label>
                     ${_groupTrips.map(gt => `
-                    <label class="kcs-et-group-item">
-                        <input type="checkbox" class="kcs-et-group-cb" data-id="${gt.id}" ${_selectedGroupIds.has(gt.id) ? 'checked' : ''}>
-                        <div class="kcs-et-group-info">
-                            <span class="kcs-et-group-boat">${escHtml(gt.boat_name)}</span>
-                            ${gt.crew ? `<span class="kcs-et-group-crew">${escHtml(gt.crew)}</span>` : ''}
+                    <label class="kh-et-group-item">
+                        <input type="checkbox" class="kh-et-group-cb" data-id="${gt.id}" ${_selectedGroupIds.has(gt.id) ? 'checked' : ''}>
+                        <div class="kh-et-group-info">
+                            <span class="kh-et-group-boat">${escHtml(gt.boat_name)}</span>
+                            ${gt.crew ? `<span class="kh-et-group-crew">${escHtml(gt.crew)}</span>` : ''}
                         </div>
                     </label>`).join('')}
                 </div>`;
@@ -85,7 +93,7 @@
                 _ownTripSelected = e.target.checked;
                 updateGroupFooter();
             });
-            body().querySelectorAll('.kcs-et-group-cb').forEach(cb => {
+            body().querySelectorAll('.kh-et-group-cb').forEach(cb => {
                 cb.addEventListener('change', () => {
                     const id = parseInt(cb.dataset.id, 10);
                     if (cb.checked) _selectedGroupIds.add(id);
@@ -115,45 +123,53 @@
         const hasRecent = !_isGroup && _recentRoutes.length > 0;
 
         body().innerHTML = `
-            <div class="kcs-et-route-wrap${hasRecent ? ' kcs-et-route-wrap--split' : ''}">
-                <div class="kcs-et-route-main">
+            <div class="kh-et-route-wrap${hasRecent ? ' kh-et-route-wrap--split' : ''}">
+                <div class="kh-et-route-main">
 
-                    <div class="kcs-et-field">
-                        <label class="kcs-et-label">Strecke</label>
-                        <div class="kcs-wiz-ac-wrap">
-                            <input type="text" class="kcs-input kcs-et-route-input" id="etRouteInput"
+                    <div class="kh-et-field">
+                        <label class="kh-et-label">Strecke</label>
+                        <div class="kh-wiz-ac-wrap">
+                            <input type="text" class="kh-input kh-et-route-input" id="etRouteInput"
                                    value="${escHtml(_routeLabel)}"
                                    placeholder="Suchen oder freitext eingeben"
                                    autocomplete="off">
-                            <div class="kcs-wiz-ac-dropdown" id="etRouteDrop"></div>
+                            <div class="kh-wiz-ac-dropdown" id="etRouteDrop"></div>
                         </div>
                     </div>
 
-                    <div class="kcs-et-field">
-                        <label class="kcs-et-label kcs-et-label--required">Kilometer *</label>
-                        <div class="kcs-et-km-wrap">
-                            <button class="kcs-et-km-btn" id="etKmMinus" type="button">−</button>
-                            <input type="number" class="kcs-input kcs-et-km-input" id="etKm"
-                                   step="0.5" min="0" value="${escHtml(_distance)}"
-                                   placeholder="0.0">
-                            <button class="kcs-et-km-btn" id="etKmPlus" type="button">+</button>
+                    <div class="kh-et-field">
+                        <label class="kh-et-label kh-et-label--required">Kilometer</label>
+                        <div class="kh-et-km-wrap">
+                            <button class="kh-et-km-btn" id="etKmMinus" type="button">−</button>
+                            <input type="text" inputmode="decimal" class="kh-input kh-et-km-input" id="etKm"
+                                   value="${escHtml(kmToText(_distance))}"
+                                   placeholder="0,0" autocomplete="off">
+                            <button class="kh-et-km-btn" id="etKmPlus" type="button">+</button>
                         </div>
-                        <div class="kcs-et-km-presets">
+                        <div class="kh-et-gps-hint" id="etKmGps" style="font-size:.78rem;color:var(--muted);margin-top:4px;${_distanceGps ? '' : 'display:none'}">
+                            <i class="bi bi-geo-alt-fill"></i> aus GPS-Track übernommen
+                        </div>
+                        <div class="kh-et-km-presets">
                             ${[5, 8, 12, 18, 22, 34].map(v =>
-                                `<button class="kcs-et-preset-btn${parseFloat(_distance) === v ? ' active' : ''}" type="button" data-km="${v}">${v} km</button>`
+                                `<button class="kh-et-preset-btn${parseFloat(_distance) === v ? ' active' : ''}" type="button" data-km="${v}">${v} km</button>`
                             ).join('')}
                         </div>
                     </div>
 
-                    <div class="kcs-et-field">
-                        <label class="kcs-et-label">Notizen zur Fahrt</label>
-                        <textarea class="kcs-input kcs-et-textarea" id="etNotes" rows="3"
+                    <div class="kh-et-field">
+                        <label class="kh-et-label" for="etEndTime">Ende</label>
+                        <input type="time" class="kh-input" id="etEndTime" value="${escHtml(_endTime || nowHM())}" style="max-width:140px">
+                    </div>
+
+                    <div class="kh-et-field">
+                        <label class="kh-et-label">Notizen zur Fahrt</label>
+                        <textarea class="kh-input kh-et-textarea" id="etNotes" rows="3"
                                   placeholder="Was war besonders? Sonnenaufgang, Sonnenuntergang, Vollmondfahrt …"></textarea>
                     </div>
 
-                    <div class="kcs-et-field">
-                        <label class="kcs-et-label"><i class="bi bi-stars"></i> Wie war's?</label>
-                        <div class="kcs-et-exp-grid">
+                    <div class="kh-et-field">
+                        <label class="kh-et-label"><i class="bi bi-stars"></i> Wie war's?</label>
+                        <div class="kh-et-exp-grid">
                             ${[
                                 ['alles-super',    '⭐', 'Alles Super'],
                                 ['wind',           '💨', 'Starker Wind'],
@@ -167,26 +183,26 @@
                                 ['neue-strecke',   '🗺️', 'Neue Strecke'],
                                 ['sehr-anstrengend','💪', 'Sehr anstrengend'],
                             ].map(([val, ico, lbl]) => `
-                            <label class="kcs-et-exp-item">
-                                <input type="checkbox" class="kcs-et-exp-cb" value="${val}">
+                            <label class="kh-et-exp-item">
+                                <input type="checkbox" class="kh-et-exp-cb" value="${val}">
                                 <span>${ico} ${lbl}</span>
                             </label>`).join('')}
                         </div>
                     </div>
 
-                    <div id="etError" class="kcs-st-error" style="display:none"></div>
+                    <div id="etError" class="kh-st-error" style="display:none"></div>
                 </div>
 
                 ${hasRecent ? `
-                <div class="kcs-et-recent-panel">
-                    <div class="kcs-et-recent-label"><i class="bi bi-clock-history"></i> Zuletzt gefahren</div>
+                <div class="kh-et-recent-panel">
+                    <div class="kh-et-recent-label"><i class="bi bi-clock-history"></i> Zuletzt gefahren</div>
                     ${_recentRoutes.map(r => `
-                    <button class="kcs-et-recent-btn" type="button"
+                    <button class="kh-et-recent-btn" type="button"
                             data-route-id="${r.route_id || ''}"
                             data-route-label="${escHtml(r.route_label || r.route_custom || '')}"
                             data-distance="${r.distance || ''}">
-                        <span class="kcs-et-recent-name">${escHtml(r.route_label || r.route_custom || '—')}</span>
-                        ${r.distance ? `<span class="kcs-et-recent-dist">${String(r.distance).replace('.', ',')} km</span>` : ''}
+                        <span class="kh-et-recent-name">${escHtml(r.route_label || r.route_custom || '—')}</span>
+                        ${r.distance ? `<span class="kh-et-recent-dist">${String(r.distance).replace('.', ',')} km</span>` : ''}
                     </button>`).join('')}
                 </div>` : ''}
             </div>`;
@@ -203,12 +219,12 @@
                 if (!filtered.length) { routeDrop.classList.remove('show'); return; }
                 routeDrop.innerHTML = filtered.map(r => {
                     const label = r.description || ((r.start_point || '') + (r.end_point ? ' – ' + r.end_point : ''));
-                    return `<div class="kcs-wiz-ac-item" data-id="${r.id}" data-label="${escHtml(label)}" data-dist="${r.distance || ''}">
-                        ${escHtml(label)}${r.distance ? ` <span class="kcs-wiz-ac-meta">${r.distance} km</span>` : ''}
+                    return `<div class="kh-wiz-ac-item" data-id="${r.id}" data-label="${escHtml(label)}" data-dist="${r.distance || ''}">
+                        ${escHtml(label)}${r.distance ? ` <span class="kh-wiz-ac-meta">${r.distance} km</span>` : ''}
                     </div>`;
                 }).join('');
                 routeDrop.classList.add('show');
-                routeDrop.querySelectorAll('.kcs-wiz-ac-item').forEach(item => {
+                routeDrop.querySelectorAll('.kh-wiz-ac-item').forEach(item => {
                     item.addEventListener('mousedown', e => {
                         e.preventDefault();
                         _routeId    = parseInt(item.dataset.id, 10) || null;
@@ -217,8 +233,9 @@
                         routeDrop.classList.remove('show');
                         if (item.dataset.dist) {
                             _distance = item.dataset.dist;
+                            _distanceGps = false;
                             const kmEl = body().querySelector('#etKm');
-                            if (kmEl) { kmEl.value = _distance; updateRouteFooter(); }
+                            if (kmEl) { kmEl.value = kmToText(_distance); updateRouteFooter(); }
                         }
                     });
                 });
@@ -238,43 +255,44 @@
         const kmMinus = body().querySelector('#etKmMinus');
         const kmPlus  = body().querySelector('#etKmPlus');
 
+        const gpsHint = body().querySelector('#etKmGps');
+        const setKm = (v, fromInput) => {
+            _distance = String(v).replace(',', '.');
+            _distanceGps = false;
+            if (gpsHint) gpsHint.style.display = 'none';
+            if (kmEl && !fromInput) kmEl.value = kmToText(_distance);
+            updateRouteFooter();
+        };
         if (kmEl) {
-            kmEl.addEventListener('input', () => { _distance = kmEl.value; updateRouteFooter(); });
+            kmEl.addEventListener('input', () => {
+                kmEl.value = kmEl.value.replace(/[^0-9.,]/g, '');
+                setKm(kmEl.value, true);
+            });
         }
-        if (kmMinus) kmMinus.addEventListener('click', () => {
-            const v = Math.max(0, parseFloat(kmEl?.value || 0) - 0.5);
-            _distance = String(v);
-            if (kmEl) kmEl.value = _distance;
-            updateRouteFooter();
-        });
-        if (kmPlus) kmPlus.addEventListener('click', () => {
-            const v = parseFloat(kmEl?.value || 0) + 0.5;
-            _distance = String(v);
-            if (kmEl) kmEl.value = _distance;
-            updateRouteFooter();
-        });
+        if (kmMinus) kmMinus.addEventListener('click', () => setKm(Math.max(0, parseKm(kmEl?.value) - 0.5)));
+        if (kmPlus)  kmPlus.addEventListener('click',  () => setKm(parseKm(kmEl?.value) + 0.5));
+        const endTimeEl = body().querySelector('#etEndTime');
+        if (endTimeEl) {
+            _endTime = endTimeEl.value;
+            endTimeEl.addEventListener('change', () => { _endTime = endTimeEl.value; });
+        }
 
         // Preset-Buttons
-        body().querySelectorAll('.kcs-et-preset-btn').forEach(btn => {
+        body().querySelectorAll('.kh-et-preset-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                _distance = btn.dataset.km;
-                if (kmEl) kmEl.value = _distance;
-                body().querySelectorAll('.kcs-et-preset-btn').forEach(b => b.classList.toggle('active', b === btn));
-                updateRouteFooter();
+                setKm(btn.dataset.km);
+                body().querySelectorAll('.kh-et-preset-btn').forEach(b => b.classList.toggle('active', b === btn));
             });
         });
 
         // Recent-Route-Buttons
-        body().querySelectorAll('.kcs-et-recent-btn').forEach(btn => {
+        body().querySelectorAll('.kh-et-recent-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 _routeId    = parseInt(btn.dataset.routeId, 10) || null;
                 _routeLabel = btn.dataset.routeLabel;
                 if (routeInput) routeInput.value = _routeLabel;
-                if (btn.dataset.distance) {
-                    _distance = btn.dataset.distance;
-                    if (kmEl) kmEl.value = _distance;
-                }
-                body().querySelectorAll('.kcs-et-recent-btn').forEach(b => b.classList.toggle('active', b === btn));
+                if (btn.dataset.distance) setKm(btn.dataset.distance);
+                body().querySelectorAll('.kh-et-recent-btn').forEach(b => b.classList.toggle('active', b === btn));
                 updateRouteFooter();
             });
         });
@@ -283,7 +301,7 @@
     }
 
     function updateRouteFooter() {
-        const km = parseFloat(body()?.querySelector('#etKm')?.value || 0);
+        const km = parseKm(body()?.querySelector('#etKm')?.value);
         // Einzelfahrt: Abort im Route-Schritt zeigen (einziger Schritt)
         // Gruppenfahrt: Abort nur im Gruppen-Schritt, nicht hier
         renderFooter('<i class="bi bi-flag-fill"></i> Fahrt beenden', km <= 0, !_isGroup);
@@ -296,13 +314,13 @@
         if (!f) return;
 
         const backBtn = (_step === 'route' && _isGroup)
-            ? `<button class="kcs-btn kcs-btn--ghost" id="etBack" type="button">
+            ? `<button class="kh-btn kh-btn--ghost" id="etBack" type="button">
                    <i class="bi bi-arrow-left"></i> Zurück
                </button>`
             : '<div></div>';
 
         const abortBtn = showAbort
-            ? `<button class="kcs-btn kcs-et-abort-btn" id="etAbort" type="button">
+            ? `<button class="kh-btn kh-et-abort-btn" id="etAbort" type="button">
                    <i class="bi bi-x-circle"></i> Fahrt abbrechen
                </button>`
             : '<div></div>';
@@ -310,7 +328,7 @@
         f.innerHTML = `
             ${abortBtn}
             ${backBtn}
-            <button class="kcs-btn kcs-btn--green" id="etNext" type="button" ${nextDisabled ? 'disabled' : ''}>
+            <button class="kh-btn kh-btn--green" id="etNext" type="button" ${nextDisabled ? 'disabled' : ''}>
                 ${nextLabel}
             </button>`;
 
@@ -337,8 +355,13 @@
 
         const now = new Date();
         const pad = n => String(n).padStart(2, '0');
-        const today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
-        const time  = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':00';
+        // Endzeit aus dem Feld; liegt sie (deutlich) nach "jetzt", war es gestern (Fahrt über Mitternacht)
+        const endDay = new Date(now);
+        const [eh, em] = (_endTime || nowHM()).split(':').map(Number);
+        endDay.setHours(eh, em, 0, 0);
+        if (endDay.getTime() > now.getTime() + 5 * 60000) endDay.setDate(endDay.getDate() - 1);
+        const today = endDay.getFullYear() + '-' + pad(endDay.getMonth() + 1) + '-' + pad(endDay.getDate());
+        const time  = pad(endDay.getHours()) + ':' + pad(endDay.getMinutes()) + ':00';
 
         // Bestimme welche Trips zu beenden sind
         // Wenn bei Gruppenfahrt die eigene Fahrt abgehakt wurde:
@@ -360,7 +383,7 @@
         form.append('trip_id',      mainTripId);
         form.append('end_date',     today);
         form.append('end_time',     time);
-        form.append('distance',     _distance);
+        form.append('distance',     String(parseKm(_distance)));
         form.append('route_custom', _routeLabel);
         if (_routeId) form.append('route_id', _routeId);
         form.append('is_trailer',   mainIsTrailer ? '1' : '0');
@@ -369,23 +392,32 @@
 
         const notes = body()?.querySelector('#etNotes')?.value?.trim() || '';
         if (notes) form.append('trip_notes', notes);
-        body()?.querySelectorAll('.kcs-et-exp-cb:checked').forEach(cb => {
+        body()?.querySelectorAll('.kh-et-exp-cb:checked').forEach(cb => {
             form.append('trip_experiences[]', cb.value);
         });
 
         try {
-            const res  = await fetch(KCS.apiBase + '/trips/end.php', { method: 'POST', body: form });
+            const res  = await fetch(KH.apiBase + '/trips/end.php', { method: 'POST', body: form });
             const data = await res.json();
             if (!data.success) throw new Error(data.message || 'Fehler beim Beenden');
 
-            KCS.closeModal('endTripModal');
-            document.dispatchEvent(new CustomEvent('kcs:trip-ended',    { detail: { tripId: _tripId } }));
-            document.dispatchEvent(new CustomEvent('kcs:refresh-boats'));
+            KH.closeModal('endTripModal');
+            document.dispatchEvent(new CustomEvent('kh:trip-ended',    { detail: { tripId: _tripId } }));
+            document.dispatchEvent(new CustomEvent('kh:refresh-boats'));
+
+            // Rennveranstaltung: beim Beenden traegt der Starter SEIN Ergebnis ein
+            // (Platzierung/Klasse/Zeit) → direkt das Ergebnis-Modal oeffnen.
+            if (_sessionEventType === 'Regatta' && mainTripId && window.KH_Competition) {
+                KH.toast('Fahrt beendet – jetzt dein Renn-Ergebnis eintragen', 'success');
+                const raceTripId = mainTripId;
+                setTimeout(() => window.KH_Competition.open(raceTripId), 300);
+                return;
+            }
 
             // Alle Boote zurück?
             let allBoatsBack = false;
             try {
-                const active = await KCS.api('/trips/active.php');
+                const active = await KH.api('/trips/active.php');
                 const list   = Array.isArray(active) ? active : (active.trips || []);
                 allBoatsBack = list.length === 0;
             } catch (_) {}
@@ -409,13 +441,13 @@
         form.append('is_trailer', _isTrailer ? '1' : '0');
 
         try {
-            const res  = await fetch(KCS.apiBase + '/trips/delete.php', { method: 'POST', body: form });
+            const res  = await fetch(KH.apiBase + '/trips/delete.php', { method: 'POST', body: form });
             const data = await res.json();
             if (!data.success) throw new Error(data.message || 'Fehler beim Abbrechen');
 
-            KCS.closeModal('endTripModal');
-            document.dispatchEvent(new CustomEvent('kcs:trip-ended',    { detail: { tripId: _tripId } }));
-            document.dispatchEvent(new CustomEvent('kcs:refresh-boats'));
+            KH.closeModal('endTripModal');
+            document.dispatchEvent(new CustomEvent('kh:trip-ended',    { detail: { tripId: _tripId } }));
+            document.dispatchEvent(new CustomEvent('kh:refresh-boats'));
         } catch (e) {
             alert('Fehler: ' + e.message);
         }
@@ -435,7 +467,7 @@
         let badgeBanner = '';
         if (newBadgeCount > 0) {
             badgeBanner = `
-                <div class="alert alert-warning text-center mb-3 kcs-badge-unlock-banner">
+                <div class="alert alert-warning text-center mb-3 kh-badge-unlock-banner">
                     <h5 class="mb-2"><i class="bi bi-trophy-fill"></i> ${newBadgeCount === 1 ? 'Neues Badge freigeschaltet!' : newBadgeCount + ' neue Badges freigeschaltet!'}</h5>
                     <div class="badges-container">${newBadgesHtml}</div>
                 </div>`;
@@ -515,11 +547,13 @@
 
         // Hinweise
         let warnings = '';
-        if (response.boat_note_end) {
+        // boat_note_end ist Rich-Text (HTML aus dem Admin-Editor) → unescaped rendern.
+        // Leeren Hinweis (z.B. "<p></p>") unterdrücken.
+        if (response.boat_note_end && response.boat_note_end.replace(/<[^>]*>/g, '').trim()) {
             warnings += `
                 <div class="alert alert-primary border-start border-4 border-primary py-2 mb-2">
                     <i class="bi bi-info-circle-fill"></i> <strong>Hinweis zu diesem Boot:</strong><br>
-                    ${escHtml(response.boat_note_end)}
+                    ${response.boat_note_end}
                 </div>`;
         }
         if (allBoatsBack) {
@@ -536,6 +570,11 @@
             <i class="bi bi-droplet"></i> <small>Bitte Boot sauber machen, trocknen und ordentlich verräumen.</small>
         </div>`;
 
+        // GPS-Track (nur Einzelfahrt mit Tracker, wie in der V1-Ansicht)
+        const showTrack  = !!response.has_tracker_session && response.trip_id
+                           && !(response.group_ended_count > 0) && window.KH_TrackMiniMap;
+        const trackBlock = showTrack ? window.KH_TrackMiniMap.html() : '';
+
         const modalHtml = `
             <div class="modal fade" id="tripEndResultModal" tabindex="-1">
                 <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -544,7 +583,7 @@
                             <h5 class="modal-title"><i class="bi bi-check-circle-fill"></i> Fahrt erfolgreich beendet</h5>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                         </div>
-                        <div class="modal-body">${badgeBanner}${crewCards}${clubHtml}${warnings}</div>
+                        <div class="modal-body">${trackBlock}${badgeBanner}${crewCards}${clubHtml}${warnings}</div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-success" data-bs-dismiss="modal">
                                 <i class="bi bi-check-lg"></i> Alles klar!
@@ -557,11 +596,15 @@
         document.body.insertAdjacentHTML('beforeend', modalHtml);
 
         if (newBadgeCount > 0) {
-            setTimeout(() => document.querySelector('.kcs-badge-unlock-banner')?.classList.add('animate__animated', 'animate__pulse'), 300);
+            setTimeout(() => document.querySelector('.kh-badge-unlock-banner')?.classList.add('animate__animated', 'animate__pulse'), 300);
         }
 
         const feedbackEl = document.getElementById('tripEndResultModal');
         const modal = new bootstrap.Modal(feedbackEl);
+        if (showTrack) {
+            feedbackEl.addEventListener('shown.bs.modal',
+                () => window.KH_TrackMiniMap.render(response.trip_id, feedbackEl), { once: true });
+        }
         modal.show();
         feedbackEl.addEventListener('hidden.bs.modal', () => feedbackEl.remove());
     }
@@ -582,17 +625,20 @@
         _routeId     = null;
         _routeLabel  = '';
         _distance    = '';
+        _distanceGps = false;
+        _endTime     = '';
+        _sessionEventType = null;
 
         const b = body();
-        if (b) b.innerHTML = '<div class="kcs-sp-empty"><i class="bi bi-hourglass-split kcs-spin"></i> Laden…</div>';
+        if (b) b.innerHTML = '<div class="kh-sp-empty"><i class="bi bi-hourglass-split kh-spin"></i> Laden…</div>';
         const f = footer();
         if (f) f.innerHTML = '';
-        KCS.openModal('endTripModal');
+        KH.openModal('endTripModal');
 
         try {
             const [tripData, routeData] = await Promise.all([
-                KCS.api('/trips/get.php?id=' + tripId + '&is_trailer=' + (_isTrailer ? '1' : '0')),
-                KCS.api('/routes/list.php').catch(() => []),
+                KH.api('/trips/get.php?id=' + tripId + '&is_trailer=' + (_isTrailer ? '1' : '0')),
+                KH.api('/routes/list.php').catch(() => []),
             ]);
 
             _allRoutes = Array.isArray(routeData) ? routeData : (routeData.routes || []);
@@ -608,7 +654,8 @@
                 // Vorausfüllen falls Strecke bereits gesetzt war
                 if (trip.route_description) _routeLabel = trip.route_description;
                 else if (trip.route_custom)  _routeLabel = trip.route_custom;
-                if (trip.gps_distance_km)    _distance   = String(trip.gps_distance_km);
+                if (trip.gps_distance_km) { _distance = String(trip.gps_distance_km); _distanceGps = true; }
+                _sessionEventType = trip.session_event_type || null;
             } else {
                 _boatName = '—';
             }
@@ -626,20 +673,32 @@
 
     // ── Events ────────────────────────────────────────────────────
 
-    document.addEventListener('kcs:end-trip', e => {
-        const { tripId, isTrailer, sourceTable } = e.detail || {};
+    document.addEventListener('kh:end-trip', e => {
+        const { tripId, isTrailer, sourceTable, eventType } = e.detail || {};
         if (!tripId) return;
+        // Rennveranstaltung: das Beenden IST das Ergebnis-Eintragen → direkt das
+        // Ergebnis-Modal oeffnen. Es schliesst den Trip beim Speichern mit ab
+        // (Platzierung/Klasse/Zeit/km in einem Schritt), kein normales Beenden-Modal.
+        if (eventType === 'Regatta' && window.KH_Competition) {
+            window.KH_Competition.open(tripId);
+            return;
+        }
         openModal(tripId, isTrailer, sourceTable);
     });
 
     // Fallback: "Meine Fahrt beenden" Hero-Button
     document.addEventListener('click', e => {
         if (e.target.closest('#ctaEndTrip')) {
-            KCS.api('/trips/active.php').then(data => {
+            KH.api('/trips/active.php').then(data => {
                 const list = Array.isArray(data) ? data : (data.trips || []);
-                const first = KCS.memberName?.split(' ')[0];
+                const first = KH.memberName?.split(' ')[0];
                 const mine  = list.find(t => first && t.crew_names?.includes(first));
-                if (mine) openModal(mine.id, mine.is_trailer, mine.source_table);
+                if (!mine) return;
+                if (mine.session_event_type === 'Regatta' && window.KH_Competition) {
+                    window.KH_Competition.open(mine.id);
+                    return;
+                }
+                openModal(mine.id, mine.is_trailer, mine.source_table);
             }).catch(() => {});
         }
     });

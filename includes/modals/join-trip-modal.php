@@ -10,7 +10,7 @@
             </div>
             <div class="modal-body">
                 <p class="text-muted mb-3">
-                    Wähle eine aktive Gruppe oder einen Solo-Paddler, um dich mit deinem eigenen Boot anzuschließen.
+                    Wähle eine aktive Wanderfahrt/Regatta, eine Gruppe oder einen Solo-Paddler, um dich mit deinem eigenen Boot anzuschließen.
                 </p>
 
                 <div id="joinTripLoading" class="text-center py-4">
@@ -20,6 +20,14 @@
                 </div>
 
                 <div id="joinTripContent" style="display: none;">
+                    <!-- Offene Wanderfahrten / Trainingslager / Rennveranstaltungen zum Anschließen -->
+                    <div id="joinTripTours" style="display: none;">
+                        <h6 class="fw-bold mb-2"><i class="bi bi-map text-success"></i> Wanderfahrten, Rennen &amp; Trainingslager</h6>
+                        <div id="joinTripToursList" class="mb-3">
+                            <!-- Dynamisch befüllt -->
+                        </div>
+                    </div>
+
                     <!-- Aktive Gruppen -->
                     <div id="joinTripGroups">
                         <h6 class="fw-bold mb-2"><i class="bi bi-people-fill text-primary"></i> Aktive Gruppen</h6>

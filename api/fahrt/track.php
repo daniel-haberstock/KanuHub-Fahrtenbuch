@@ -91,8 +91,8 @@ try {
         'segments' => $segments,
     ]);
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch fahrt/track] ' . $e->getMessage());
-    jsonResponse(['error' => 'server', 'message' => $e->getMessage()], 500);
+    error_log('[Kanuhub fahrt/track] ' . $e->getMessage());
+    jsonResponse(['error' => 'server', 'message' => 'Serverfehler'], 500);
 }
 
 /**

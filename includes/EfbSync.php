@@ -298,7 +298,7 @@ class EfbSync
             $x .= "<tripID>" . htmlspecialchars($efbTripId, ENT_XML1) . "</tripID>";
             $x .= "<userID>$efbId</userID>";
 
-            // hat keine boat_efb_id → immer boatText
+            // Kanuhub hat keine boat_efb_id → immer boatText
             $x .= "<boatText><![CDATA[" . ($t['boat_name'] ?? '') . "]]></boatText>";
 
             $x .= "<begdate>$startDate</begdate>";

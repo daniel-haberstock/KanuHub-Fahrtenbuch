@@ -51,6 +51,6 @@ try {
 
 } catch (\Throwable $e) {
     if (isset($db) && $db->inTransaction()) $db->rollBack();
-    error_log('[Fahrtenbuch tracker/finish.php] ' . $e->getMessage());
+    error_log('[Kanuhub tracker/finish.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Serverfehler'], 500);
 }

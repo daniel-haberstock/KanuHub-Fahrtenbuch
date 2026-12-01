@@ -1,8 +1,11 @@
 AuthType Basic
-AuthName "Fahrtenbuch"
-AuthUserFile /mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/.htpasswd
+AuthName "Kanuhub Fahrtenbuch"
+# Pfad an den Server anpassen (Docker: /var/www/fahrtenbuch/admin/.htpasswd)
+AuthUserFile /var/www/fahrtenbuch/admin/.htpasswd
 Require valid-user
-AddType application/x-httpd-php80 .php
+# Strato: PHP-Version waehlen -> bei Bedarf wieder aktivieren
+# AddType application/x-httpd-php80 .php
+AddType application/manifest+json .webmanifest
 
 # ── Security-Header ──────────────────────────────────────────────
 <IfModule mod_headers.c>

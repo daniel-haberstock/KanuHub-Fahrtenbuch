@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — login.js
+ * Kanuhub Fahrtenbuch Beta — login.js
  * Task 12: Login Modal
  */
 (function () {
@@ -9,17 +9,17 @@
         const b = document.getElementById('loginModalBody');
         if (!b) return;
         b.innerHTML = `
-            <div class="kcs-st-section">
-                <div class="kcs-et-field">
-                    <label class="kcs-et-label" for="loginEmail">E-Mail</label>
-                    <input type="email" class="kcs-input" id="loginEmail" autocomplete="username" placeholder="name@beispiel.de">
+            <div class="kh-st-section">
+                <div class="kh-et-field">
+                    <label class="kh-et-label" for="loginEmail">E-Mail</label>
+                    <input type="email" class="kh-input" id="loginEmail" autocomplete="username" placeholder="name@beispiel.de">
                 </div>
-                <div class="kcs-et-field">
-                    <label class="kcs-et-label" for="loginPassword">Passwort</label>
-                    <input type="password" class="kcs-input" id="loginPassword" autocomplete="current-password" placeholder="••••••••">
+                <div class="kh-et-field">
+                    <label class="kh-et-label" for="loginPassword">Passwort</label>
+                    <input type="password" class="kh-input" id="loginPassword" autocomplete="current-password" placeholder="••••••••">
                 </div>
-                <div id="loginError" class="kcs-st-error" style="display:none"></div>
-                <button class="kcs-btn kcs-btn--green kcs-btn--full" id="loginSubmitBtn">
+                <div id="loginError" class="kh-st-error" style="display:none"></div>
+                <button class="kh-btn kh-btn--green kh-btn--full" id="loginSubmitBtn">
                     <i class="bi bi-box-arrow-in-right"></i> Anmelden
                 </button>
             </div>`;
@@ -47,7 +47,7 @@
             const form = new FormData();
             form.append('email', email);
             form.append('password', pass);
-            const res  = await fetch(KCS.apiBase + '/statistics/login.php', { method: 'POST', body: form });
+            const res  = await fetch(KH.apiBase + '/statistics/login.php', { method: 'POST', body: form });
             const data = await res.json();
             if (!data.success) throw new Error(data.message || 'Anmeldung fehlgeschlagen');
 
@@ -55,9 +55,9 @@
             const sessForm = new FormData();
             sessForm.append('member_id',   data.member_id);
             sessForm.append('member_name', data.member_name);
-            await fetch(KCS.apiBase + '/statistics/set-session.php', { method: 'POST', body: sessForm });
+            await fetch(KH.apiBase + '/statistics/set-session.php', { method: 'POST', body: sessForm });
 
-            location.href = KCS.basePath + '/statistik/';
+            location.href = KH.basePath + '/statistik/';
         } catch (e) {
             err.style.display = ''; err.textContent = e.message;
             btn.disabled = false;
@@ -75,9 +75,9 @@
 
         // Header Anmelden button
         const headerBtn = document.getElementById('headerLoginBtn');
-        if (headerBtn) headerBtn.addEventListener('click', () => KCS.openModal('loginModal'));
+        if (headerBtn) headerBtn.addEventListener('click', () => KH.openModal('loginModal'));
     });
 
-    document.addEventListener('kcs:need-login', () => KCS.openModal('loginModal'));
+    document.addEventListener('kh:need-login', () => KH.openModal('loginModal'));
 
 })();

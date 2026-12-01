@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Reservierungsverwaltung
+ * Kanuhub Fahrtenbuch - Reservierungsverwaltung
  */
 
 require_once __DIR__ . '/auth_check.php';

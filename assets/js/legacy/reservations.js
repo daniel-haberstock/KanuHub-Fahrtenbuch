@@ -13,8 +13,8 @@ function openReserveBoatModal(preselectedBoatId) {
         method: 'GET',
         dataType: 'json',
         success: function(data) {
-            window.kcsAcData = window.kcsAcData || {};
-            window.kcsAcData.reserveBoats = (data.boats || []).map(function(boat) {
+            window.khAcData = window.khAcData || {};
+            window.khAcData.reserveBoats = (data.boats || []).map(function(boat) {
                 return {
                     text: boat.boat_name + ' (' + boat.boat_type + ')',
                     id: boat.id,
@@ -23,7 +23,7 @@ function openReserveBoatModal(preselectedBoatId) {
             });
 
             if (preselectedBoatId) {
-                var found = window.kcsAcData.reserveBoats.find(function(b) { return b.id == preselectedBoatId; });
+                var found = window.khAcData.reserveBoats.find(function(b) { return b.id == preselectedBoatId; });
                 if (found) {
                     $('#reserve_boat').val(found.text);
                     $('#reserve_boat_id').val(found.id);
@@ -32,15 +32,15 @@ function openReserveBoatModal(preselectedBoatId) {
         }
     });
 
-    // kcs:select-Handler: setzt Hidden-Field wenn Boot gewählt wird
-    $('#reserve_boat').off('kcs:select').on('kcs:select', function(e, item) {
+    // kh:select-Handler: setzt Hidden-Field wenn Boot gewählt wird
+    $('#reserve_boat').off('kh:select').on('kh:select', function(e, item) {
         $('#reserve_boat_id').val(item ? item.id : '');
     }).off('input.reserveBoat').on('input.reserveBoat', function() {
         if (!$(this).val()) $('#reserve_boat_id').val('');
     });
 
-    // kcs:select-Handler: setzt Member-ID wenn Mitglied gewählt wird
-    $('#reserve_member').off('kcs:select').on('kcs:select', function(e, item) {
+    // kh:select-Handler: setzt Member-ID wenn Mitglied gewählt wird
+    $('#reserve_member').off('kh:select').on('kh:select', function(e, item) {
         $('#reserve_member_id').val(item ? item.id : '');
     }).off('input.reserveMember').on('input.reserveMember', function() {
         // ID löschen wenn Feld manuell geändert → externe Person möglich
@@ -176,7 +176,7 @@ function saveDamage() {
 function openDamageReportModal(preselectedBoatId) {
     preselectedBoatId = preselectedBoatId || null;
     $('#damageReportForm')[0].reset();
-    var _dmgPrefix = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubBoatPrefix : 'Verein';
+    var _dmgPrefix = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubBoatPrefix : 'KH';
     $.ajax({
         url: '/api/boats/club.php',
         method: 'GET',

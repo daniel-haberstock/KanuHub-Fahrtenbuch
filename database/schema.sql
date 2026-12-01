@@ -102,19 +102,34 @@ CREATE TABLE IF NOT EXISTS boats (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
--- TABELLE: Fahrtgruppen (z.B. Wanderfahrten, Regatten)
+-- TABELLE: Fahrtgruppen (Wanderfahrten, Regatten, Trainingslager)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS session_groups (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
+    event_type ENUM('Wanderfahrt','Regatta','Trainingslager','Anderes')
+        NOT NULL DEFAULT 'Wanderfahrt',
     route VARCHAR(255),
     organizer VARCHAR(255),
+    location VARCHAR(255) NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     description TEXT,
+    website_url VARCHAR(500) NULL,
+    planned_distance DECIMAL(10,2) NULL COMMENT 'Geplante Gesamtstrecke in km',
+    is_completed BOOLEAN DEFAULT FALSE,
+    completed_at DATETIME NULL,
+    created_by_member_id INT NULL,
+    initial_boat_id INT NULL COMMENT 'Boot beim Start (Audit-Spur)',
+    vereinsboot_acknowledged BOOLEAN DEFAULT FALSE
+        COMMENT 'Hinweis "Uebernachtausleihe mit Vorstand klaeren" bestaetigt',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_dates (start_date, end_date)
+    FOREIGN KEY (created_by_member_id) REFERENCES members(id) ON DELETE SET NULL,
+    FOREIGN KEY (initial_boat_id) REFERENCES boats(id) ON DELETE SET NULL,
+    INDEX idx_dates (start_date, end_date),
+    INDEX idx_event_type (event_type),
+    INDEX idx_sg_completed (is_completed)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -170,6 +185,8 @@ CREATE TABLE IF NOT EXISTS trips (
     id INT AUTO_INCREMENT PRIMARY KEY,
     boat_id INT NULL COMMENT 'Boot aus Dropdown (ID)',
     boat_name VARCHAR(255) NULL COMMENT 'Boot freie Eingabe (Name)',
+    boat_type_custom VARCHAR(50) NULL COMMENT 'Bootstyp bei Fremdboot',
+    boat_seats_custom TINYINT NULL COMMENT 'Sitzplätze bei Fremdboot',
     start_date DATE NOT NULL,
     start_time TIME NOT NULL,
     end_date DATE,
@@ -200,6 +217,22 @@ CREATE TABLE IF NOT EXISTS trips (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
+-- TABELLE: Externe (Gaeste ohne Mitglieds-ID) — Wiedererkennung via normalized_name
+-- ============================================================
+CREATE TABLE IF NOT EXISTS guests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    display_name VARCHAR(255) NOT NULL COMMENT 'Anzeige z.B. "Max Mueller"',
+    normalized_name VARCHAR(255) NOT NULL COMMENT 'lowercase, ohne Umlaute, trim',
+    note TEXT NULL,
+    first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_seen TIMESTAMP NULL,
+    trip_count INT NOT NULL DEFAULT 0,
+    total_km DECIMAL(10,2) NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_normalized (normalized_name),
+    INDEX idx_last_seen (last_seen)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
 -- TABELLE: Fahrten-Crew (bis zu 10 Personen pro Boot)
 -- ============================================================
 CREATE TABLE IF NOT EXISTS trip_crew (
@@ -207,12 +240,38 @@ CREATE TABLE IF NOT EXISTS trip_crew (
     trip_id INT NOT NULL,
     seat_position INT NOT NULL CHECK (seat_position >= 1 AND seat_position <= 10),
     member_id INT NULL COMMENT 'Mitglied aus Dropdown',
-    member_name VARCHAR(255) NULL COMMENT 'Freie Eingabe des Namens',
+    guest_id INT NULL COMMENT 'Externer Gast (wenn kein member_id)',
+    member_name VARCHAR(255) NULL COMMENT 'Display-Cache (Freitext oder aus members)',
     FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE,
     FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE SET NULL,
+    FOREIGN KEY (guest_id) REFERENCES guests(id) ON DELETE SET NULL,
     INDEX idx_trip (trip_id),
     INDEX idx_member (member_id),
+    INDEX idx_tc_guest (guest_id),
     UNIQUE KEY unique_trip_seat (trip_id, seat_position)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- TABELLE: Wettkampf-Ergebnisse (1 pro Regatta-Trip)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS competition_results (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    trip_id INT NOT NULL,
+    session_group_id INT NULL COMMENT 'Optional: Teil einer mehrtaegigen Regatta',
+    discipline VARCHAR(100) NOT NULL COMMENT 'Sprint, Marathon, Slalom, SUP-Race, ...',
+    boat_class VARCHAR(50) NULL COMMENT 'K1, K2, K4, C1, SUP 14ft, ...',
+    age_class VARCHAR(50) NULL,
+    placement INT NULL,
+    participants_total INT NULL,
+    race_time_seconds INT NULL COMMENT 'Renn-Zeit in Sekunden (UI: HH:MM:SS)',
+    notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE,
+    FOREIGN KEY (session_group_id) REFERENCES session_groups(id) ON DELETE SET NULL,
+    UNIQUE KEY uq_trip_result (trip_id),
+    INDEX idx_placement (placement),
+    INDEX idx_discipline (discipline)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -241,7 +300,8 @@ CREATE TABLE IF NOT EXISTS boat_reservations (
     INDEX idx_dates (reservation_start, reservation_end),
     INDEX idx_member (member_id),
     INDEX idx_type (reservation_type),
-    INDEX idx_day_of_week (day_of_week)
+    INDEX idx_day_of_week (day_of_week),
+    INDEX idx_boat_interval (boat_id, reservation_start, reservation_end)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
@@ -251,7 +311,9 @@ CREATE TABLE IF NOT EXISTS boat_damages (
     id INT AUTO_INCREMENT PRIMARY KEY,
     boat_id INT NOT NULL,
     damage_description TEXT NOT NULL,
+    photo_path VARCHAR(500) NULL COMMENT 'Foto der Schadensmeldung',
     damage_type ENUM('Boot voll nutzbar', 'Boot eingeschränkt nutzbar', 'Boot nicht nutzbar') NOT NULL,
+    damage_category ENUM('Rumpf','Cockpit','Sitz','Steuer','Paddel','Sonstiges') NULL COMMENT 'Betroffenes Bauteil',
     reporter_member_id INT NULL COMMENT 'Mitglied aus Dropdown',
     reporter_name VARCHAR(255) NULL COMMENT 'Freie Eingabe des Namens',
     is_fixed BOOLEAN DEFAULT FALSE,
@@ -338,11 +400,14 @@ CREATE TABLE IF NOT EXISTS trailer_trip_crew (
     trip_id INT NOT NULL,
     seat_position INT NOT NULL CHECK (seat_position >= 1 AND seat_position <= 10),
     member_id INT NULL COMMENT 'Mitglied aus Dropdown',
-    member_name VARCHAR(255) NULL COMMENT 'Freie Eingabe des Namens',
+    guest_id INT NULL COMMENT 'Externer Gast (wenn kein member_id)',
+    member_name VARCHAR(255) NULL COMMENT 'Display-Cache (Freitext oder aus members)',
     FOREIGN KEY (trip_id) REFERENCES trailer_trips(id) ON DELETE CASCADE,
     FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE SET NULL,
+    FOREIGN KEY (guest_id) REFERENCES guests(id) ON DELETE SET NULL,
     INDEX idx_trip (trip_id),
     INDEX idx_member (member_id),
+    INDEX idx_ttc_guest (guest_id),
     UNIQUE KEY unique_trip_seat (trip_id, seat_position)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -432,6 +497,15 @@ CREATE TABLE IF NOT EXISTS badge_config (
     enabled     TINYINT(1) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Standard-Badges fuer Regatta + Wanderfahrt
+INSERT INTO badge_config (badge_key, scope, enabled) VALUES
+    ('competition_first',  'lifetime', 1),
+    ('competition_podium', 'season',   1),
+    ('competition_winner', 'lifetime', 1),
+    ('longtrip_first',     'lifetime', 1),
+    ('longtrip_century',   'lifetime', 1)
+ON DUPLICATE KEY UPDATE enabled = VALUES(enabled);
+
 -- ============================================================
 -- TABELLE: RFID-Karten (Quick-Start am Kiosk)
 -- ============================================================
@@ -459,278 +533,3 @@ CREATE TABLE IF NOT EXISTS rfid_cards (
 -- 3. Gewässer und Strecken über Admin-Bereich anlegen
 -- 4. Optional: XML-Import für alte EFA-Daten nutzen
 -- ============================================================
-
--- ============================================================
--- Migrationen (konsolidiert)
--- ============================================================
-
--- ── 2026-04_efb_sync.sql ──
--- eFB-Integration: Nutzer-ID und Sync-Zeitstempel
-ALTER TABLE members ADD COLUMN efb_id INT DEFAULT NULL COMMENT 'DKV eFB Nutzer-ID';
-ALTER TABLE trips   ADD COLUMN efb_sync_at BIGINT DEFAULT NULL COMMENT 'Unix-Timestamp der letzten eFB-Synchronisierung';
-
--- ── 2026-04_email_notifications.sql ──
--- ============================================================
--- Migration: E-Mail Benachrichtigungen
--- Datum: 2026-04
--- ============================================================
-
--- Neue Spalten in members
-ALTER TABLE members
-    ADD COLUMN email_notify_after_trip TINYINT(1) NOT NULL DEFAULT 0,
-    ADD COLUMN email_notify_weekly     TINYINT(1) NOT NULL DEFAULT 0;
-
--- Queue-Tabelle für ausstehende E-Mails
-CREATE TABLE email_notifications (
-    id            INT AUTO_INCREMENT PRIMARY KEY,
-    member_id     INT NOT NULL,
-    type          ENUM('trip','weekly') NOT NULL,
-    reference_key VARCHAR(20) NOT NULL COMMENT 'YYYY-MM-DD für trip, YYYY-WXX für weekly',
-    status        ENUM('pending','sent','failed') NOT NULL DEFAULT 'pending',
-    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    sent_at       DATETIME NULL,
-    UNIQUE KEY uq_member_type_ref (member_id, type, reference_key),
-    INDEX idx_status (status),
-    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ── 2026-04_fix_trip_crew_member_ids.sql ──
--- ============================================================
--- Migration: trip_crew member_id aus member_name nachpflegen
--- Datum: 2026-04-12
---
--- Problem: Bei Mehrsitzern wird oft nur member_name gespeichert
---          z.B. "Martin Lenhart-Höß (1153)" ohne member_id.
---          Die Zahl in Klammern ist die membership_no.
---
--- Vorher prüfen (Anzahl betroffener Zeilen):
---   SELECT COUNT(*) FROM trip_crew WHERE member_id IS NULL AND member_name REGEXP '\\([0-9]+\\)$';
---
--- Trockenlauf (zeigt was aktualisiert wird):
---   SELECT tc.id, tc.member_name, m.id AS resolved_member_id, m.first_name, m.last_name
---   FROM trip_crew tc
---   JOIN members m ON m.membership_no = TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(tc.member_name, '(', -1), ')', 1))
---   WHERE tc.member_id IS NULL
---     AND tc.member_name REGEXP '\\([0-9]+\\)[[:space:]]*$';
--- ============================================================
-
-UPDATE trip_crew tc
-JOIN members m
-  ON m.membership_no = TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(tc.member_name, '(', -1), ')', 1))
-SET tc.member_id = m.id
-WHERE tc.member_id IS NULL
-  AND tc.member_name REGEXP '\\([0-9]+\\)[[:space:]]*$';
-
--- ── 2026-04_last_login_stats.sql ──
--- ============================================================
--- Migration: Letzter Login im Mitglieder-Bereich
--- Datum: 2026-04
--- ============================================================
-
-ALTER TABLE members
-    ADD COLUMN last_login_stats DATETIME NULL COMMENT 'Letzter Login im Statistik-/Mitglieder-Bereich';
-
--- ── 2026-04_tracker_hwid.sql ──
--- Self-Enrollment: Tracker identifiziert sich per Hardware-UID (12-hex MAC).
--- Admin vergibt den Anzeige-Namen nachträglich.
--- Additive Migration: bestehende Tracker bleiben erhalten (hwid = NULL bis Tracker sich meldet).
-
-ALTER TABLE tracker
-  ADD COLUMN hwid CHAR(12) NULL AFTER id,
-  ADD UNIQUE KEY uq_hwid (hwid);
-
--- Nummer wird optional (auto-enrollte Geräte haben erst mal keinen Namen)
-ALTER TABLE tracker
-  MODIFY nummer VARCHAR(32) NULL;
-
--- Enrollment-Secret (Shared Secret für Erstkontakt).
--- Wird hier mit SHA2(UUID()) erstmalig befüllt; Admin kann in Config rotieren.
-INSERT INTO app_config (k, v) VALUES
-  ('enrollment_secret', SHA2(CONCAT(UUID(), RAND()), 256))
-ON DUPLICATE KEY UPDATE v = v;
-
--- Default neuer Tracker: aktiv=0 (Admin muss freischalten)
-ALTER TABLE tracker
-  MODIFY aktiv TINYINT(1) NOT NULL DEFAULT 0;
-
--- ── 2026-04_tracker_last_location.sql ──
--- Letzte bekannte Position des Trackers (vom Heartbeat).
--- Macht im Admin sichtbar, wo sich das Geraet zuletzt gemeldet hat -
--- auch ohne dass aktuell eine Session laeuft.
-ALTER TABLE tracker
-  ADD COLUMN last_lat     DECIMAL(10,7) NULL AFTER last_seen,
-  ADD COLUMN last_lon     DECIMAL(10,7) NULL AFTER last_lat,
-  ADD COLUMN last_loc_at  DATETIME      NULL AFTER last_lon;
-
--- ── 2026-04_tracking.sql ──
--- ============================================================
--- Migration: GPS-Tracking
--- Datum: 2026-04
--- ============================================================
-
--- Mitglieder: Tracker-Freigabe durch Admin
-ALTER TABLE members
-    ADD COLUMN tracker_allowed TINYINT(1) NOT NULL DEFAULT 0
-        COMMENT 'Darf GPS-Tracker bei Fahrtstart verwenden (Admin-Freigabe)';
-
--- GPS-Tracker-Geräte
-CREATE TABLE tracker (
-    id               INT AUTO_INCREMENT PRIMARY KEY,
-    nummer           VARCHAR(16) UNIQUE NOT NULL        COMMENT 'Gerätenummer aus Firmware-Config (z.B. KCS-01)',
-    api_token        CHAR(64) NOT NULL                  COMMENT 'HMAC-Shared-Secret (hex, 32 Byte random)',
-    status           ENUM('idle','armed','recording','uploading','offline')
-                     NOT NULL DEFAULT 'offline',
-    last_seen        DATETIME NULL,
-    battery_mv       INT NULL                           COMMENT 'Akkuspannung in Millivolt',
-    battery_pct      TINYINT NULL                       COMMENT 'Akku-Ladestand in Prozent (0-100)',
-    charging         TINYINT(1) NOT NULL DEFAULT 0      COMMENT 'USB angeschlossen (VBUS-Sense)',
-    fast_poll_until  DATETIME NULL                      COMMENT 'Bis wann 15s-Poll-Intervall aktiv',
-    firmware_version VARCHAR(32) NULL,
-    firmware_target  VARCHAR(32) NULL                   COMMENT 'Ziel-Version für OTA-Update',
-    aktiv            TINYINT(1) NOT NULL DEFAULT 1,
-    notes            VARCHAR(255) NULL                  COMMENT 'Freitext z.B. Bootsname',
-    created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_status (status, aktiv),
-    INDEX idx_last_seen (last_seen)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Session: Fahrt ↔ Tracker
-CREATE TABLE tracker_sessions (
-    id          INT AUTO_INCREMENT PRIMARY KEY,
-    trip_id     INT NOT NULL,
-    tracker_id  INT NOT NULL,
-    member_id   INT NOT NULL,
-    started_at  DATETIME NOT NULL,
-    ended_at    DATETIME NULL,
-    status      ENUM('assigned','active','finished','aborted')
-                NOT NULL DEFAULT 'assigned',
-    nonce       CHAR(32) NOT NULL               COMMENT 'Idempotenz-Key gegen Doppel-Assign',
-    UNIQUE KEY uq_trip (trip_id),
-    KEY ix_tracker_status (tracker_id, status),
-    CONSTRAINT fk_ts_tracker FOREIGN KEY (tracker_id) REFERENCES tracker(id),
-    CONSTRAINT fk_ts_trip    FOREIGN KEY (trip_id)    REFERENCES trips(id) ON DELETE CASCADE,
-    CONSTRAINT fk_ts_member  FOREIGN KEY (member_id)  REFERENCES members(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- GPS-Messpunkte
-CREATE TABLE tracker_points (
-    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-    session_id INT NOT NULL,
-    ts         DATETIME(3) NOT NULL              COMMENT 'Messzeitpunkt (ms-genau)',
-    lat        DECIMAL(10,7) NOT NULL,
-    lon        DECIMAL(10,7) NOT NULL,
-    speed_ms   FLOAT NULL                        COMMENT 'Geschwindigkeit m/s aus NMEA',
-    hdop       FLOAT NULL,
-    sats       TINYINT NULL,
-    KEY ix_session_ts (session_id, ts),
-    CONSTRAINT fk_tp_session FOREIGN KEY (session_id)
-        REFERENCES tracker_sessions(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Ausgewertete Kennzahlen je Session
-CREATE TABLE tracker_stats (
-    session_id   INT PRIMARY KEY,
-    distance_m   FLOAT NULL,
-    duration_s   INT NULL,
-    max_speed_ms FLOAT NULL,
-    avg_speed_ms FLOAT NULL,
-    best_250m_s  FLOAT NULL,
-    best_500m_s  FLOAT NULL,
-    best_1000m_s FLOAT NULL,
-    best_1500m_s FLOAT NULL,
-    best_2000m_s FLOAT NULL,
-    computed_at  DATETIME NOT NULL,
-    CONSTRAINT fk_stats_session FOREIGN KEY (session_id)
-        REFERENCES tracker_sessions(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Globale Konfiguration (Geofence, Schwellen)
-CREATE TABLE IF NOT EXISTS app_config (
-    k          VARCHAR(64) PRIMARY KEY,
-    v          VARCHAR(255) NOT NULL,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-                        ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO app_config (k, v) VALUES
-    ('geofence_lat',            '47.715694'),
-    ('geofence_lon',            '8.963472'),
-    ('geofence_radius_m',       '50'),
-    ('tracker_min_battery_pct', '30'),
-    ('tracker_heartbeat_timeout_s', '600')
-ON DUPLICATE KEY UPDATE v = VALUES(v);
-
--- Replay-Schutz: verhindert HMAC-Wiederholung innerhalb 5 min.
--- Nonce (16 Byte hex = 32 chars) wird pro Request vom Tracker generiert.
--- Duplikat-Insert => Replay => 401.
-CREATE TABLE tracker_nonces (
-    tracker_id INT NOT NULL,
-    nonce      VARCHAR(64) NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (tracker_id, nonce),
-    KEY ix_created (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ── 2026-04_trip_experiences.sql ──
--- ============================================================
--- Migration: Fahrt-Erlebnisse (trip_experiences)
--- Datum: 2026-04
--- ============================================================
-
--- Erlebnisse als JSON-Array pro Fahrt speichern
-ALTER TABLE trips
-    ADD COLUMN trip_experiences JSON NULL COMMENT 'Erlebnisse nach Fahrtende, z.B. ["gekentert","sonnenbrand"]',
-    ADD COLUMN trip_notes TEXT NULL COMMENT 'Freitext-Notizen zur Fahrt';
-
-ALTER TABLE trailer_trips
-    ADD COLUMN trip_experiences JSON NULL COMMENT 'Erlebnisse nach Fahrtende, z.B. ["gekentert","sonnenbrand"]',
-    ADD COLUMN trip_notes TEXT NULL COMMENT 'Freitext-Notizen zur Fahrt';
-
--- ── 2026-05_app_settings.sql ──
--- Migration: app_settings
--- Additive Tabelle fuer Anwendungseinstellungen (ui_layout etc.)
--- Constraint: Keine bestehenden Tabellen/Spalten werden modifiziert
-
-CREATE TABLE IF NOT EXISTS `app_settings` (
-    `setting_key`   VARCHAR(100) NOT NULL,
-    `setting_value` TEXT         NOT NULL DEFAULT '',
-    `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (`setting_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Default: v2-Layout (neues Beta-Design)
-INSERT IGNORE INTO `app_settings` (`setting_key`, `setting_value`)
-VALUES ('ui_layout', 'v2');
-
--- ── 2026-05_rfid_cards.sql ──
--- Migration: RFID-Karten (2026-05)
--- Ausführen: mysql -u user -p fahrtenbuch < 2026-05_rfid_cards.sql
-
-CREATE TABLE IF NOT EXISTS rfid_cards (
-    id         INT AUTO_INCREMENT PRIMARY KEY,
-    uid        VARCHAR(20)  NOT NULL,
-    name       VARCHAR(80)  NOT NULL,
-    member_id  INT NOT NULL,
-    boat_id    INT NULL,
-    created_at DATETIME NOT NULL DEFAULT NOW(),
-    UNIQUE KEY uq_uid (uid),
-    INDEX idx_member (member_id),
-    FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
-    FOREIGN KEY (boat_id)   REFERENCES boats(id)   ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ============================================================
--- Magic-Link Authentifizierung
--- ============================================================
-CREATE TABLE IF NOT EXISTS auth_magic_links (
-    token         VARCHAR(64) NOT NULL PRIMARY KEY,
-    member_id     INT NOT NULL,
-    expires_at    DATETIME NOT NULL,
-    used_at       DATETIME NULL,
-    requested_ip  VARCHAR(45) NULL,
-    user_agent    VARCHAR(255) NULL,
-    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_expires (expires_at),
-    INDEX idx_member  (member_id),
-    CONSTRAINT fk_magic_member FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

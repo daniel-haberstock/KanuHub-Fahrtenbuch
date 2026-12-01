@@ -75,8 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_import'])) {
             $startIsBoathouse = isset($record->StartIsBoathouse) && (string)$record->StartIsBoathouse === 'true' ? 1 : 0;
             $watersIdList = isset($record->WatersIdList) ? (string)$record->WatersIdList : '';
 
-            // WICHTIG: Name ist aussagekräftig (z.B. "Seezeichen 6 (Fahrtenbuch6 -)")
-            // Start/End sind oft nur "Verein", daher Name verwenden
+            // WICHTIG: Name ist aussagekräftig (z.B. "Seezeichen 6 (KH - SZ6 - KH)")
+            // Start/End sind oft nur "KH", daher Name verwenden
             if (empty($name)) continue;
 
             // Distanz extrahieren (z.B. "12 km" -> 12.00)
@@ -102,28 +102,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_import'])) {
             }
 
             // Start/End aus Name ableiten, wenn generisch
-            // Beispiel: "Seezeichen 6 (Fahrtenbuch6 -)" -> Start: "Verein", End: "SZ6"
+            // Beispiel: "Seezeichen 6 (KH - SZ6 - KH)" -> Start: "KH", End: "SZ6"
             $startPoint = $start;
             $endPoint = $end;
 
-            // Wenn Start/End beide "Verein" sind oder leer, dann Name als Strecke verwenden
+            // Wenn Start/End beide "KH" sind oder leer, dann Name als Strecke verwenden
             if ((empty($startPoint) && empty($endPoint)) ||
-                ($startPoint === 'Verein' && $endPoint === 'Verein') ||
+                ($startPoint === 'KH' && $endPoint === 'KH') ||
                 ($startPoint === $endPoint && !empty($startPoint))) {
 
                 // Versuche Ziel aus Name zu extrahieren: "Text (Start - Ziel - Ende)"
                 if (preg_match('/^(.+?)\s*\(.*?-\s*(.+?)\s*-/', $name, $matches)) {
-                    // z.B. "Seezeichen 6 (Fahrtenbuch6 -)" -> "Seezeichen 6", "SZ6"
-                    $startPoint = $start ?: 'Verein';
+                    // z.B. "Seezeichen 6 (KH - SZ6 - KH)" -> "Seezeichen 6", "SZ6"
+                    $startPoint = $start ?: 'KH';
                     $endPoint = trim($matches[2]); // Mittlerer Teil = Ziel
                 } else {
                     // Sonst kompletter Name als Strecke
-                    $startPoint = $start ?: 'Verein';
+                    $startPoint = $start ?: 'KH';
                     $endPoint = $name;
                 }
             }
 
-            if (empty($startPoint)) $startPoint = 'Verein';
+            if (empty($startPoint)) $startPoint = 'KH';
             if (empty($endPoint)) $endPoint = $roundtrip ? 'Rundfahrt' : $startPoint;
 
             try {
@@ -136,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_import'])) {
                     'roundtrip' => $roundtrip,
                     'start_is_boathouse' => $startIsBoathouse,
                     'water_id' => $waterId,
-                    'description' => $name  // Aussagekräftiger Name (z.B. "Seezeichen 6 (Fahrtenbuch6 -)")
+                    'description' => $name  // Aussagekräftiger Name (z.B. "Seezeichen 6 (KH - SZ6 - KH)")
                 ]);
                 $stats['routes']++;
                 $messages[] = ['type' => 'success', 'text' => "✓ Strecke: $name"];
@@ -239,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_import'])) {
             }
 
             // Falls noch nicht gefunden: Versuche Zahlen aus Name/NameAffix zu extrahieren
-            // z.B. "Verein 01 (Hohentwiel 10er Kanadier Holz)" → 10
+            // z.B. "Kanuhub 01 (Hohentwiel 10er Kanadier Holz)" → 10
             if ($seats === null) {
                 $fullName = $name . ' ' . $nameAffix;
                 if (preg_match('/(\d+)(?:er|plätzer|sitzer)/i', $fullName, $matches)) {

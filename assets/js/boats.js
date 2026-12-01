@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — boats.js
+ * Kanuhub Fahrtenbuch Beta — boats.js
  * Task 04: Bootsliste laden, filtern, rendern
  */
 (function () {
@@ -71,7 +71,7 @@
         if (badge) { badge.textContent = allAvail + ' verfügbar'; badge.style.display = ''; }
 
         if (!visible.length) {
-            list.innerHTML = '<div class="kcs-empty">Keine Boote gefunden</div>';
+            list.innerHTML = '<div class="kh-empty">Keine Boote gefunden</div>';
             return;
         }
 
@@ -80,16 +80,16 @@
             const icon            = b.boat_icon_url || boatTypeIcon(b.type_full);
             const { display, owner } = parseName(b.name);
             const ownerLine  = owner
-                ? `<div class="kcs-boat-row__owner">${owner}</div>` : '';
-            const typeLine   = `<div class="kcs-boat-row__type">${b.type_full || b.type}</div>`;
+                ? `<div class="kh-boat-row__owner">${owner}</div>` : '';
+            const typeLine   = `<div class="kh-boat-row__type">${b.type_full || b.type}</div>`;
             return `
-            <div class="kcs-boat-row${selected ? ' selected' : ''}" data-boat-id="${b.id}">
-                <div class="kcs-boat-row__info">
-                    <div class="kcs-boat-row__name">${display}</div>
+            <div class="kh-boat-row${selected ? ' selected' : ''}" data-boat-id="${b.id}">
+                <div class="kh-boat-row__info">
+                    <div class="kh-boat-row__name">${display}</div>
                     ${ownerLine}
                     ${typeLine}
                 </div>
-                <img class="kcs-boat-row__typeicon" src="${icon}" alt="${b.type}">
+                <img class="kh-boat-row__typeicon" src="${icon}" alt="${b.type}">
             </div>`;
         }).join('');
 
@@ -99,22 +99,22 @@
         );
         if (trailers.length) {
             list.innerHTML += `
-            <div class="kcs-boat-section-divider">Anhänger</div>` +
+            <div class="kh-boat-section-divider">Anhänger</div>` +
             trailers.map(b => `
-            <div class="kcs-boat-row" data-boat-id="${b.id}">
-                <div class="kcs-boat-row__info">
-                    <div class="kcs-boat-row__name">${b.name}</div>
-                    <div class="kcs-boat-row__meta">Anhänger</div>
+            <div class="kh-boat-row" data-boat-id="${b.id}">
+                <div class="kh-boat-row__info">
+                    <div class="kh-boat-row__name">${b.name}</div>
+                    <div class="kh-boat-row__meta">Anhänger</div>
                 </div>
             </div>`).join('');
         }
 
         // Events
-        list.querySelectorAll('.kcs-boat-row').forEach(row => {
+        list.querySelectorAll('.kh-boat-row').forEach(row => {
             const id = parseInt(row.dataset.boatId, 10);
             row.addEventListener('click', e => {
-                if (e.target.closest('.kcs-start-btn')) return;
-                document.dispatchEvent(new CustomEvent('kcs:open-boat-detail', { detail: { boatId: id } }));
+                if (e.target.closest('.kh-start-btn')) return;
+                document.dispatchEvent(new CustomEvent('kh:open-boat-detail', { detail: { boatId: id } }));
             });
         });
     }
@@ -134,17 +134,17 @@
         const seatOpts = ['all','1','2','3','4','5+'].filter(s => s === 'all' || availSeats.has(s));
 
         container.innerHTML = `
-            <div class="kcs-filter-ownership">
+            <div class="kh-filter-ownership">
                 ${[['all','Alle'],['club','Verein'],['private','Privat']].map(([val,lbl]) => `
-                    <button class="kcs-ownership-btn${_filter.ownership === val ? ' active' : ''}"
+                    <button class="kh-ownership-btn${_filter.ownership === val ? ' active' : ''}"
                             data-filter-ownership="${val}">${lbl}</button>
                 `).join('')}
             </div>
-            <div class="kcs-filter-divider"></div>
-            <div class="kcs-filter-label">Sitzplätze</div>
-            <div class="kcs-filter-seats">
+            <div class="kh-filter-divider"></div>
+            <div class="kh-filter-label">Sitzplätze</div>
+            <div class="kh-filter-seats">
                 ${seatOpts.map(s => `
-                    <button class="kcs-filter-pill${_filter.seats === s ? ' active' : ''}"
+                    <button class="kh-filter-pill${_filter.seats === s ? ' active' : ''}"
                             data-filter-seats="${s}">${s === 'all' ? 'Alle' : s}</button>
                 `).join('')}
             </div>`;
@@ -163,28 +163,54 @@
 
     async function loadBoats() {
         try {
-            const data = await KCS.api('/boats/all.php');
+            const data = await KH.api('/boats/all.php');
             _boats = Array.isArray(data) ? data : (data.boats || []);
-            window._kcsBoats = _boats;
+            window._khBoats = _boats;
             renderFilters(_boats);
             renderBoats(_boats);
+            // Dashboard-KPIs (Auf dem Wasser / Verfügbar) informieren
+            document.dispatchEvent(new CustomEvent('kh:boats-loaded', {
+                detail: { available: _boats.filter(b => b.status === 'available').length },
+            }));
         } catch (e) {
             const list = document.getElementById('boatList');
-            if (list) list.innerHTML = '<div class="kcs-error"><i class="bi bi-exclamation-triangle"></i> Bootsliste konnte nicht geladen werden.</div>';
+            if (list) list.innerHTML = '<div class="kh-error"><i class="bi bi-exclamation-triangle"></i> Bootsliste konnte nicht geladen werden.</div>';
         }
     }
 
     // ── Init + Events ─────────────────────────────────────────────
 
+    // Kiosk-Auto-Reset: Suche nach 60 s Inaktivität leeren, damit wieder die
+    // ganze Bootsliste sichtbar ist (sonst "bleibt sie stehen" bei einer Eingabe).
+    const SEARCH_IDLE_MS = 60000;
+    let _searchIdleTimer = null;
+    function clearSearch(si) {
+        clearTimeout(_searchIdleTimer);
+        _searchIdleTimer = null;
+        if (_search === '' && (!si || si.value === '')) return;
+        _search = '';
+        if (si) si.value = '';
+        renderBoats(_boats);
+    }
+    function armSearchIdle(si) {
+        clearTimeout(_searchIdleTimer);
+        if (_search === '') return; // leere Suche → kein Reset nötig
+        _searchIdleTimer = setTimeout(() => clearSearch(si), SEARCH_IDLE_MS);
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         loadBoats();
         const si = document.getElementById('boatSearch');
-        if (si) si.addEventListener('input', e => { _search = e.target.value.trim(); renderBoats(_boats); });
+        if (si) si.addEventListener('input', e => {
+            _search = e.target.value.trim();
+            renderBoats(_boats);
+            armSearchIdle(si); // Timer bei jeder Eingabe neu starten
+        });
     });
 
-    document.addEventListener('kcs:poll',          loadBoats);
-    document.addEventListener('kcs:refresh-boats', loadBoats);
-    document.addEventListener('kcs:select-boat',   e => { _selectedBoatId = e.detail?.boatId ?? null; renderBoats(_boats); });
-    document.addEventListener('kcs:deselect-boat', () => { _selectedBoatId = null; renderBoats(_boats); });
+    document.addEventListener('kh:poll',          loadBoats);
+    document.addEventListener('kh:refresh-boats', loadBoats);
+    document.addEventListener('kh:select-boat',   e => { _selectedBoatId = e.detail?.boatId ?? null; renderBoats(_boats); });
+    document.addEventListener('kh:deselect-boat', () => { _selectedBoatId = null; renderBoats(_boats); });
 
 })();

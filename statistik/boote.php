@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Bootsverwaltung (Mitglieder-Portal)
+ * Kanuhub Fahrtenbuch – Bootsverwaltung (Mitglieder-Portal)
  *
  * Gibt die Boote des eingeloggten Mitglieds zurück.
  * Mit ?json=1 als JSON-API, ohne als HTML-Seite.
@@ -63,7 +63,7 @@ try {
     }
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch statistik/boote.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub statistik/boote.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     if ($isJson) {
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => $e->getMessage() ?: get_class($e)]);

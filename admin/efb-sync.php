@@ -9,7 +9,7 @@
  *
  * Cronjob (täglich 02:00, nach ycom-sync):
  *   0 2 * * * /usr/bin/php /mnt/.../admin/efb-sync.php >> /mnt/.../logs/efb-sync.log 2>&1
- *   0 2 * * * wget -q -O /dev/null "https://fahrtenbuch.kanuhub.de/admin/efb-sync.php?token=CHANGE_ME_TOKEN"
+ *   0 2 * * * wget -q -O /dev/null "https://fahrtenbuch.example.org/admin/efb-sync.php?token=<SYNC_SECRET_TOKEN>"
  */
 
 if (php_sapi_name() === 'cli') {

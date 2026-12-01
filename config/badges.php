@@ -11,9 +11,11 @@
  * Neues Badge hinzufügen: einfach Eintrag ergänzen – fertig.
  */
 
-$_BASE = 'https://kanuhub.de/media/';
+$_BASE = (defined('REDAXO_BADGE_BASE_URL') && REDAXO_BADGE_BASE_URL !== '')
+    ? rtrim(REDAXO_BADGE_BASE_URL, '/') . '/'
+    : (defined('APP_BASE_PATH') ? APP_BASE_PATH : '') . '/assets/badges/';
 
-return [
+$__badges = [
 
     // ── Distanz ──────────────────────────────────────────────────────────────
     '1km'    => ['image' => $_BASE . 'badge_kilometer_1.png',    'label' => ['ERSTER',     'KILOMETER'],   'ms' => '1 km',       'category' => 'Distanz'],
@@ -92,4 +94,23 @@ return [
     'sonnenaufgang'   => ['image' => $_BASE . 'badge_sonnenaufgang.png',   'label' => ['SONNEN-',   'AUFGANG'],    'ms' => 'Sonnenaufgang erlebt',    'category' => 'Erlebnisse'],
     'sonnenuntergang' => ['image' => $_BASE . 'badge_sonnenuntergang.png', 'label' => ['SONNEN-',   'UNTERGANG'],  'ms' => 'Sonnenuntergang erlebt',  'category' => 'Erlebnisse'],
 
+    // ── Wettkampf ─────────────────────────────────────────────────────────────
+    'competition_first'  => ['image' => $_BASE . 'badge_competition_first.png',  'label' => ['ERSTE',    'REGATTA'],  'ms' => 'Erste Regatta-Teilnahme',    'category' => 'Wettkampf'],
+    'competition_podium' => ['image' => $_BASE . 'badge_competition_podium.png', 'label' => ['PODIUM-',  'PLATZ'],    'ms' => 'Top-3 in einer Regatta',     'category' => 'Wettkampf'],
+    'competition_winner' => ['image' => $_BASE . 'badge_competition_winner.png', 'label' => ['REGATTA-', 'SIEGER'],   'ms' => '1. Platz in einer Regatta',  'category' => 'Wettkampf'],
+
+    // ── Wanderfahrt ───────────────────────────────────────────────────────────
+    'longtrip_first'    => ['image' => $_BASE . 'badge_longtrip_first.png',    'label' => ['ERSTE',    'WANDERFAHRT'], 'ms' => 'Erste Wanderfahrt abgeschlossen', 'category' => 'Wanderfahrt'],
+    'longtrip_century'  => ['image' => $_BASE . 'badge_longtrip_century.png',  'label' => ['LANG-',    'STRECKE'],     'ms' => 'Wanderfahrt > 100 km',            'category' => 'Wanderfahrt'],
+
 ];
+
+// Ohne externe Badge-URL: lokale SVGs über den Bild-Endpunkt des Fahrtenbuchs
+if (!(defined('REDAXO_BADGE_BASE_URL') && REDAXO_BADGE_BASE_URL !== '')) {
+    foreach ($__badges as $__k => &$__b) {
+        $__b['image'] = $_BASE . 'img.php?k=' . rawurlencode($__k);
+    }
+    unset($__b);
+}
+
+return $__badges;

@@ -76,7 +76,7 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch kpis.php] ' . $e->getMessage());
+    error_log('[Kanuhub kpis.php] ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false]);
 }

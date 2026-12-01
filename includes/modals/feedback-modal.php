@@ -28,7 +28,7 @@
                     <!-- Mitglied -->
                     <div class="mb-3">
                         <label for="feedback_member" class="form-label">Wer bist du?</label>
-                        <input type="text" class="form-control kcs-ac-input" id="feedback_member"
+                        <input type="text" class="form-control kh-ac-input" id="feedback_member"
                                name="member_name" data-ac-source="members"
                                placeholder="Mitglied suchen..." autocomplete="off">
                         <input type="hidden" id="feedback_member_id" name="member_id">

@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — member.js
+ * Kanuhub Fahrtenbuch Beta — member.js
  * Task 13: Member Area — Tab-Navigation + Lazy Loading
  */
 (function () {
@@ -23,7 +23,7 @@
 
         if (!_loaded[tab]) {
             _loaded[tab] = true;
-            document.dispatchEvent(new CustomEvent('kcs:tab-change', { detail: { tab } }));
+            document.dispatchEvent(new CustomEvent('kh:tab-change', { detail: { tab } }));
         }
     }
 
@@ -49,7 +49,7 @@
         const btn = document.getElementById('btnOpenMember');
         if (btn) {
             btn.addEventListener('click', () => {
-                window.location.href = (KCS.basePath || '') + '/statistik/';
+                window.location.href = (KH.basePath || '') + '/statistik/';
             });
         }
     });

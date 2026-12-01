@@ -35,11 +35,14 @@ try {
             TIME_FORMAT(t.start_time, '%H:%i') as start_time_formatted,
             tg.name as trip_group_name,
             tg.source_type as trip_group_source_type,
+            sg.name as session_group_name,
+            sg.event_type as session_event_type,
             '$sourceTable' as source_table
         FROM $tripTable t
         LEFT JOIN boats b ON t.boat_id = b.id
         LEFT JOIN routes r ON t.route_id = r.id
         LEFT JOIN trip_groups tg ON t.trip_group_id = tg.id
+        LEFT JOIN session_groups sg ON t.session_group_id = sg.id
         WHERE t.id = :trip_id
     ";
 
@@ -205,6 +208,6 @@ try {
     jsonResponse(['success' => true, 'trip' => $trip]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/trips/get.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/trips/get.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

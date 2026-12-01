@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Login – Fahrtenbuch
+ * Admin Login – Kanuhub Fahrtenbuch
  *
  * Login-Formular für den Admin-Bereich.
  * Prüft Credentials gegen die Datenbank-Tabelle `admins`.
@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch Admin Login] Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub Admin Login] Fehler: ' . $e->getMessage());
         }
     }
 

@@ -41,6 +41,6 @@ try {
 
     jsonResponse(['success' => true, 'message' => 'Gespeichert']);
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/members/update.php] ' . $e->getMessage());
+    error_log('[Kanuhub api/members/update.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Fehler beim Speichern'], 500);
 }

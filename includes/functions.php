@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch Beta - Hilfsfunktionen
+ * Kanuhub Fahrtenbuch Beta - Hilfsfunktionen
  */
 
 // Session auf Beta-Pfad beschränken (verhindert Kollision mit altem Fahrtenbuch)
@@ -58,7 +58,7 @@ function getCurrentSeasonEndDate() {
  * Prüft, ob ein Boot ein Vereinsboot ist (Name beginnt mit CLUB_BOAT_PREFIX)
  */
 function isClubBoat($boatName) {
-    $prefix = defined('CLUB_BOAT_PREFIX') ? CLUB_BOAT_PREFIX : 'Verein';
+    $prefix = defined('CLUB_BOAT_PREFIX') ? CLUB_BOAT_PREFIX : 'KH';
     return stripos($boatName, $prefix) === 0;
 }
 
@@ -119,11 +119,16 @@ function hashPassword($password) {
  */
 function authenticateViaApi(string $email, string $password): array|false
 {
+    // Standalone-Betrieb ohne REDAXO: Login gegen members.password
+    if (!defined('AUTH_MODE') || AUTH_MODE !== 'redaxo') {
+        return authenticateLocal($email, $password);
+    }
+
     $apiUrl = defined('REDAXO_AUTH_API_URL') ? REDAXO_AUTH_API_URL : '';
     $apiToken = defined('REDAXO_API_TOKEN') ? REDAXO_API_TOKEN : '';
 
     if (empty($apiUrl) || empty($apiToken)) {
-        error_log('[Fahrtenbuch Auth] REDAXO_AUTH_API_URL oder REDAXO_API_TOKEN nicht konfiguriert');
+        error_log('[Kanuhub Auth] REDAXO_AUTH_API_URL oder REDAXO_API_TOKEN nicht konfiguriert');
         return false;
     }
 
@@ -148,7 +153,7 @@ function authenticateViaApi(string $email, string $password): array|false
     curl_close($ch);
 
     if ($curlError) {
-        error_log('[Fahrtenbuch Auth] cURL Fehler: ' . $curlError);
+        error_log('[Kanuhub Auth] cURL Fehler: ' . $curlError);
         return false;
     }
 
@@ -160,7 +165,7 @@ function authenticateViaApi(string $email, string $password): array|false
 
     // API-Fehler loggen (aber keine Details an den User)
     if ($httpCode !== 401) {
-        error_log('[Fahrtenbuch Auth] API Fehler: HTTP ' . $httpCode . ' — ' . ($data['message'] ?? 'Unbekannt'));
+        error_log('[Kanuhub Auth] API Fehler: HTTP ' . $httpCode . ' — ' . ($data['message'] ?? 'Unbekannt'));
     }
 
     return false;
@@ -180,7 +185,7 @@ function fetchTermine(int $limit = 20, int $months = 6, ?string $kategorie = nul
     $apiToken = defined('REDAXO_API_TOKEN') ? REDAXO_API_TOKEN : '';
 
     if (empty($apiUrl) || empty($apiToken)) {
-        error_log('[Fahrtenbuch Termine] REDAXO_TERMINE_API_URL oder REDAXO_API_TOKEN nicht konfiguriert');
+        error_log('[Kanuhub Termine] REDAXO_TERMINE_API_URL oder REDAXO_API_TOKEN nicht konfiguriert');
         return false;
     }
 
@@ -212,7 +217,7 @@ function fetchTermine(int $limit = 20, int $months = 6, ?string $kategorie = nul
     curl_close($ch);
 
     if ($curlError) {
-        error_log('[Fahrtenbuch Termine] cURL Fehler: ' . $curlError);
+        error_log('[Kanuhub Termine] cURL Fehler: ' . $curlError);
         return false;
     }
 
@@ -222,13 +227,49 @@ function fetchTermine(int $limit = 20, int $months = 6, ?string $kategorie = nul
         return $data;
     }
 
-    error_log('[Fahrtenbuch Termine] API Fehler: HTTP ' . $httpCode . ' — ' . ($data['message'] ?? 'Unbekannt'));
+    error_log('[Kanuhub Termine] API Fehler: HTTP ' . $httpCode . ' — ' . ($data['message'] ?? 'Unbekannt'));
     return false;
 }
 
 /**
- * @deprecated Authentifizierung erfolgt jetzt via REDAXO-API (authenticateViaApi).
- *             Diese Funktion wird nur noch als Fallback vorgehalten.
+ * Lokale Anmeldung (AUTH_MODE = 'local'): prüft E-Mail + Passwort gegen die
+ * Tabelle members (Spalte password, password_hash()). Liefert dasselbe Format
+ * wie authenticateViaApi() bei Erfolg.
+ */
+function authenticateLocal(string $email, string $password): array|false
+{
+    try {
+        $db = Database::getInstance()->getConnection();
+        $st = $db->prepare("
+            SELECT id, membership_no, email, first_name, last_name, salutation, status, password
+            FROM members
+            WHERE email = :email
+              AND (valid_until IS NULL OR valid_until >= CURDATE())
+            LIMIT 1
+        ");
+        $st->execute(['email' => $email]);
+        $m = $st->fetch();
+    } catch (\Throwable $e) {
+        error_log('[Kanuhub Auth] DB-Fehler: ' . $e->getMessage());
+        return false;
+    }
+    if (!$m || !verifyPassword($password, (string)$m['password'])) {
+        return false;
+    }
+    return [
+        'success'       => true,
+        'ycom_user_id'  => null,
+        'membership_no' => $m['membership_no'],
+        'email'         => $m['email'],
+        'first_name'    => $m['first_name'],
+        'last_name'     => $m['last_name'],
+        'salutation'    => $m['salutation'],
+        'status'        => $m['status'],
+    ];
+}
+
+/**
+ * Passwort-Prüfung für lokale Anmeldung und Altbestände.
  *
  * Verifiziert ein Passwort
  * Unterstützt sowohl bcrypt (PHP password_hash) als auch YCom-Hashes (SHA1, SHA256)
@@ -346,7 +387,7 @@ function getSetting(string $key, string $default = ''): string
         $val  = $stmt->fetchColumn();
         $cache[$key] = ($val !== false) ? (string)$val : $default;
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch getSetting] ' . $e->getMessage());
+        error_log('[Kanuhub getSetting] ' . $e->getMessage());
         $cache[$key] = $default;
     }
     return $cache[$key];
@@ -367,7 +408,7 @@ function setSetting(string $key, string $value): bool
         $stmt->execute([$key, $value]);
         return true;
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch setSetting] ' . $e->getMessage());
+        error_log('[Kanuhub setSetting] ' . $e->getMessage());
         return false;
     }
 }

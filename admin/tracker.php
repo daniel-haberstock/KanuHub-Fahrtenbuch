@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Tracker-Verwaltung
+ * Kanuhub Fahrtenbuch - Tracker-Verwaltung
  */
 
 require_once __DIR__ . '/auth_check.php';
@@ -319,7 +319,7 @@ function trackerBadge(array $t, int $timeout, int $minPct): array {
                         <em>„Neues Gerät / Inaktiv"</em>.
                     </p>
                     <p class="small mb-0">
-                        Vergib dann einen Namen (z.&nbsp;B. <code>Tracker-01</code>) und klicke
+                        Vergib dann einen Namen (z.&nbsp;B. <code>Kanuhub-01</code>) und klicke
                         <strong>Freischalten</strong>.
                     </p>
                 </div>
@@ -355,7 +355,7 @@ function trackerBadge(array $t, int $timeout, int $minPct): array {
                     <div class="mb-3">
                         <label class="form-label">Name <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" name="nummer" required
-                               value="<?= e($t['nummer'] ?? '') ?>" placeholder="Tracker-01"
+                               value="<?= e($t['nummer'] ?? '') ?>" placeholder="Kanuhub-01"
                                pattern="[A-Za-z0-9\- ]+" maxlength="32">
                     </div>
                     <div class="mb-3">

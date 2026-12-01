@@ -32,6 +32,6 @@ try {
     jsonResponse(['success' => true]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/badges/mark-seen.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/badges/mark-seen.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

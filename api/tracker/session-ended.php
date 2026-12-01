@@ -36,7 +36,7 @@ try {
     $db->commit();
 } catch (\Throwable $e) {
     $db->rollBack();
-    error_log('[Fahrtenbuch tracker session-ended] ' . $e->getMessage());
+    error_log('[Kanuhub tracker session-ended] ' . $e->getMessage());
     jsonResponse(['error' => 'db_error', 'message' => 'update failed'], 500);
 }
 

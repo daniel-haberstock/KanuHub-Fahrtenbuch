@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Boot bearbeiten (Mitglieder-Portal)
+ * Kanuhub Fahrtenbuch – Boot bearbeiten (Mitglieder-Portal)
  *
  * Öffnet als separates Fenster (window.open).
  * Nur Boote, bei denen default_crew_1 = eingeloggtes Mitglied.
@@ -97,7 +97,7 @@ try {
     }
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch statistik/boot-bearbeiten.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub statistik/boot-bearbeiten.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $error = $e->getMessage() ?: get_class($e);
 }
 ?>
@@ -106,7 +106,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Boot bearbeiten –</title>
+    <title>Boot bearbeiten – Kanuhub</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>

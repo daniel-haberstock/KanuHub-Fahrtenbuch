@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — reserve.js
+ * Kanuhub Fahrtenbuch Beta — reserve.js
  * 3-Schritt-Wizard: Boot → Mitglied → Daten
  */
 (function () {
@@ -29,6 +29,11 @@
         const d = new Date();
         return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
     }
+    // Letzter erlaubter Tag: heute + 14 (gleiche Regel wie api/reservations/create.php)
+    function maxDay() {
+        const d = new Date(); d.setDate(d.getDate() + 14);
+        return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+    }
     function escHtml(s) {
         return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
@@ -54,14 +59,14 @@
     // ── Step indicator ────────────────────────────────────────────
 
     function stepBar() {
-        return `<div class="kcs-wiz-bar">
+        return `<div class="kh-wiz-bar">
             ${STEPS.map((label, i) => {
                 const n = i + 1;
                 const cls = n < _step ? 'done' : n === _step ? 'active' : '';
-                return `<div class="kcs-wiz-step ${cls}">
-                    <span class="kcs-wiz-dot">${n < _step ? '<i class="bi bi-check-lg"></i>' : n}</span>
-                    <span class="kcs-wiz-label">${label}</span>
-                </div>${i < STEPS.length - 1 ? '<div class="kcs-wiz-line"></div>' : ''}`;
+                return `<div class="kh-wiz-step ${cls}">
+                    <span class="kh-wiz-dot">${n < _step ? '<i class="bi bi-check-lg"></i>' : n}</span>
+                    <span class="kh-wiz-label">${label}</span>
+                </div>${i < STEPS.length - 1 ? '<div class="kh-wiz-line"></div>' : ''}`;
             }).join('')}
         </div>`;
     }
@@ -73,15 +78,15 @@
         if (!f) return;
         const backLabel = _step === 1 ? 'Abbrechen' : '← Zurück';
         f.innerHTML = `
-            <button class="kcs-btn kcs-btn--ghost" id="rvBtnBack">${backLabel}</button>
-            <div class="kcs-wiz-footer-right">
-                ${_step === 1 ? `<span class="kcs-wiz-hint" id="rvBoatHint">${_boatId ? escHtml(_boatName) + ' ausgewählt' : 'Wähle ein Vereinsboot'}</span>` : ''}
-                <button class="kcs-btn ${_step === 3 ? 'kcs-btn--green' : 'kcs-btn--primary'}" id="rvBtnNext" ${canNext ? '' : 'disabled'}>
+            <button class="kh-btn kh-btn--ghost" id="rvBtnBack">${backLabel}</button>
+            <div class="kh-wiz-footer-right">
+                ${_step === 1 ? `<span class="kh-wiz-hint" id="rvBoatHint">${_boatId ? escHtml(_boatName) + ' ausgewählt' : 'Wähle ein Vereinsboot'}</span>` : ''}
+                <button class="kh-btn ${_step === 3 ? 'kh-btn--green' : 'kh-btn--primary'}" id="rvBtnNext" ${canNext ? '' : 'disabled'}>
                     ${nextLabel || 'Weiter →'}
                 </button>
             </div>`;
         document.getElementById('rvBtnBack').addEventListener('click', () => {
-            if (_step === 1) KCS.closeModal('reserveModal');
+            if (_step === 1) KH.closeModal('reserveModal');
             else { _step--; render(); }
         });
         document.getElementById('rvBtnNext').addEventListener('click', handleNext);
@@ -104,7 +109,7 @@
     // ── Step 1: Boot ──────────────────────────────────────────────
 
     function clubPool() {
-        return (window._kcsBoats || []).filter(x => x.is_club_boat && x.status === 'available');
+        return (window._khBoats || []).filter(x => x.is_club_boat && x.status === 'available');
     }
 
     function renderBoot() {
@@ -125,29 +130,29 @@
             .sort((a, z) => parseName(a.name).display.localeCompare(parseName(z.name).display, 'de'));
 
         const seatBtn = (s, count) => `
-            <button class="kcs-wiz-type-btn${_seatsFilter === s ? ' active' : ''}" data-seat="${escHtml(s)}">
+            <button class="kh-wiz-type-btn${_seatsFilter === s ? ' active' : ''}" data-seat="${escHtml(s)}">
                 <span>${s === '1' ? '1 Platz' : s + ' Plätze'}</span>
-                <span class="kcs-wiz-type-count">${count}</span>
+                <span class="kh-wiz-type-count">${count}</span>
             </button>`;
 
         b.innerHTML = stepBar() + `
-            <div class="kcs-wiz-boot">
-                <div class="kcs-wiz-type-list">
+            <div class="kh-wiz-boot">
+                <div class="kh-wiz-type-list">
                     ${seatKeys.map(s => seatBtn(s, seatCounts[s])).join('')}
                 </div>
-                <div class="kcs-wiz-boat-panel">
-                    <input class="kcs-input kcs-wiz-boat-search" id="rvBoatSearch"
+                <div class="kh-wiz-boat-panel">
+                    <input class="kh-input kh-wiz-boat-search" id="rvBoatSearch"
                            placeholder="${filtered.length} Vereinsboote – nach Name suchen…"
                            value="${escHtml(_bSearch)}" autocomplete="off">
-                    <div class="kcs-wiz-boat-list" id="rvBoatList">
+                    <div class="kh-wiz-boat-list" id="rvBoatList">
                         ${filtered.length
                             ? filtered.map(bt => boatRowHtml(bt)).join('')
-                            : '<div class="kcs-wiz-empty">Keine Vereinsboote verfügbar</div>'}
+                            : '<div class="kh-wiz-empty">Keine Vereinsboote verfügbar</div>'}
                     </div>
                 </div>
             </div>`;
 
-        b.querySelectorAll('.kcs-wiz-type-btn[data-seat]').forEach(btn => {
+        b.querySelectorAll('.kh-wiz-type-btn[data-seat]').forEach(btn => {
             btn.addEventListener('click', () => {
                 _seatsFilter = _seatsFilter === btn.dataset.seat ? null : btn.dataset.seat;
                 _bSearch = '';
@@ -167,7 +172,7 @@
                     .sort((a, z) => parseName(a.name).display.localeCompare(parseName(z.name).display, 'de'));
                 grid.innerHTML = pool2.length
                     ? pool2.map(bt => boatRowHtml(bt)).join('')
-                    : '<div class="kcs-wiz-empty">Keine Boote gefunden</div>';
+                    : '<div class="kh-wiz-empty">Keine Boote gefunden</div>';
                 bindBoatCards(b);
                 renderFooter(!!_boatId);
             });
@@ -182,13 +187,13 @@
         const icon  = bt.boat_icon_url || boatTypeIcon(bt.type_full);
         const seats = bt.seats || 1;
         const sel   = _boatId === bt.id ? ' selected' : '';
-        return `<div class="kcs-boat-row${sel}" data-id="${bt.id}" data-name="${escHtml(display)}" data-seats="${seats}">
-            <div class="kcs-boat-row__info">
-                <div class="kcs-boat-row__name">${escHtml(display)}</div>
-                ${owner ? `<div class="kcs-boat-row__owner">${escHtml(owner)}</div>` : ''}
-                <div class="kcs-boat-row__type"><i class="bi bi-person-fill"></i> ${seats} Platz${seats !== 1 ? 'ä' : ''}tze</div>
+        return `<div class="kh-boat-row${sel}" data-id="${bt.id}" data-name="${escHtml(display)}" data-seats="${seats}">
+            <div class="kh-boat-row__info">
+                <div class="kh-boat-row__name">${escHtml(display)}</div>
+                ${owner ? `<div class="kh-boat-row__owner">${escHtml(owner)}</div>` : ''}
+                <div class="kh-boat-row__type"><i class="bi bi-person-fill"></i> ${seats} ${seats === 1 ? 'Platz' : 'Plätze'}</div>
             </div>
-            <img class="kcs-boat-row__typeicon" src="${escHtml(icon)}" alt="">
+            <img class="kh-boat-row__typeicon" src="${escHtml(icon)}" alt="">
         </div>`;
     }
 
@@ -199,12 +204,12 @@
 
     function stabBar(val) {
         const v = Math.min(5, Math.max(1, parseInt(val, 10) || 3));
-        return `<div class="kcs-stab-bar">
+        return `<div class="kh-stab-bar">
             ${[1,2,3,4,5].map(i =>
-                `<div class="kcs-stab-seg${i <= v ? ' kcs-stab-seg--on' : ''}"
+                `<div class="kh-stab-seg${i <= v ? ' kh-stab-seg--on' : ''}"
                       style="${i <= v ? 'background:' + STAB_COLOR[v] : ''}"></div>`
             ).join('')}
-            <span class="kcs-stab-label">${STAB_LABEL[v]}</span>
+            <span class="kh-stab-label">${STAB_LABEL[v]}</span>
         </div>`;
     }
 
@@ -239,36 +244,36 @@
         ROWS.forEach(([k1, l1, k2, l2]) => {
             const h1 = hasVal(k1), h2 = k2 && hasVal(k2);
             if (!h1 && !h2) return;
-            if (h1) specHtml += `<div class="kcs-spec-item${!k2 || !h2 ? ' kcs-spec-item--wide' : ''}">
-                <div class="kcs-spec-label">${l1}</div>
-                <div class="kcs-spec-value">${fv(k1)}</div></div>`;
-            if (h2) specHtml += `<div class="kcs-spec-item${!h1 ? ' kcs-spec-item--wide' : ''}">
-                <div class="kcs-spec-label">${l2}</div>
-                <div class="kcs-spec-value">${fv(k2)}</div></div>`;
+            if (h1) specHtml += `<div class="kh-spec-item${!k2 || !h2 ? ' kh-spec-item--wide' : ''}">
+                <div class="kh-spec-label">${l1}</div>
+                <div class="kh-spec-value">${fv(k1)}</div></div>`;
+            if (h2) specHtml += `<div class="kh-spec-item${!h1 ? ' kh-spec-item--wide' : ''}">
+                <div class="kh-spec-label">${l2}</div>
+                <div class="kh-spec-value">${fv(k2)}</div></div>`;
         });
 
         panel.innerHTML = `
-            <div class="kcs-wiz-bd">
-                <div class="kcs-wiz-bd__head">
-                    <img class="kcs-wiz-bd__icon" src="${escHtml(icon)}" alt="">
+            <div class="kh-wiz-bd">
+                <div class="kh-wiz-bd__head">
+                    <img class="kh-wiz-bd__icon" src="${escHtml(icon)}" alt="">
                     <div>
-                        <div class="kcs-wiz-bd__name">${escHtml(display)}</div>
-                        ${owner ? `<div class="kcs-wiz-bd__owner">${escHtml(owner)}</div>` : ''}
-                        <div class="kcs-wiz-bd__type">${escHtml(boat.type_full || '')}</div>
+                        <div class="kh-wiz-bd__name">${escHtml(display)}</div>
+                        ${owner ? `<div class="kh-wiz-bd__owner">${escHtml(owner)}</div>` : ''}
+                        <div class="kh-wiz-bd__type">${escHtml(boat.type_full || '')}</div>
                     </div>
                 </div>
-                ${specHtml ? `<div class="kcs-spec-grid">${specHtml}</div>` : ''}
-                ${d.stabilitaet ? stabBar(d.stabilitaet) : ''}
+                ${specHtml ? `<div class="kh-spec-grid">${specHtml}</div>` : ''}
+                ${(boat.stability || d.stabilitaet) ? stabBar(boat.stability || d.stabilitaet) : ''}
                 ${boat.note_start && !empty(boat.note_start) ? `
-                <div class="kcs-bd-notes kcs-bd-notes--green">
+                <div class="kh-bd-notes kh-bd-notes--green">
                     <i class="bi bi-info-circle-fill"></i>
                     <div>
-                        <div class="kcs-bd-notes-title">Starthinweis</div>
-                        <div class="kcs-bd-notes-text">${boat.note_start}</div>
+                        <div class="kh-bd-notes-title">Starthinweis</div>
+                        <div class="kh-bd-notes-text">${boat.note_start}</div>
                     </div>
                 </div>` : ''}
-                <div class="kcs-wiz-bd__back">
-                    <button class="kcs-btn kcs-btn--ghost kcs-btn--sm" id="rvBdBack">
+                <div class="kh-wiz-bd__back">
+                    <button class="kh-btn kh-btn--ghost kh-btn--sm" id="rvBdBack">
                         ← Zurück zur Übersicht
                     </button>
                 </div>
@@ -278,14 +283,14 @@
     }
 
     function bindBoatCards(b) {
-        b.querySelectorAll('.kcs-boat-row[data-id]').forEach(card => {
+        b.querySelectorAll('.kh-boat-row[data-id]').forEach(card => {
             card.addEventListener('click', () => {
                 _boatId   = parseInt(card.dataset.id, 10);
                 _boatName = card.dataset.name;
-                const boatObj = (window._kcsBoats || []).find(x => x.id === _boatId);
-                b.querySelectorAll('.kcs-boat-row[data-id]').forEach(c => c.classList.remove('selected'));
+                const boatObj = (window._khBoats || []).find(x => x.id === _boatId);
+                b.querySelectorAll('.kh-boat-row[data-id]').forEach(c => c.classList.remove('selected'));
                 card.classList.add('selected');
-                const panel = b.querySelector('.kcs-wiz-boat-panel');
+                const panel = b.querySelector('.kh-wiz-boat-panel');
                 if (panel && boatObj) renderPanelDetail(panel, boatObj);
                 const hint = document.getElementById('rvBoatHint');
                 if (hint) hint.textContent = _boatName + ' ausgewählt';
@@ -301,20 +306,20 @@
         if (!b) return;
 
         b.innerHTML = stepBar() + `
-            <div class="kcs-wiz-section">
-                <div class="kcs-wiz-boat-banner">
+            <div class="kh-wiz-section">
+                <div class="kh-wiz-boat-banner">
                     <i class="bi bi-water"></i>
                     <span><strong>${escHtml(_boatName)}</strong></span>
                 </div>
-                <div class="kcs-wiz-crew-label">
-                    Reserviert für <span class="kcs-wiz-crew-required">(erforderlich)</span>
+                <div class="kh-wiz-crew-label">
+                    Reserviert für <span class="kh-wiz-crew-required">(erforderlich)</span>
                 </div>
-                <div class="kcs-wiz-ac-wrap">
-                    <input type="text" class="kcs-input" id="rvMemberInput"
+                <div class="kh-wiz-ac-wrap">
+                    <input type="text" class="kh-input" id="rvMemberInput"
                            value="${escHtml(_memberName)}"
                            placeholder="Mitglied suchen oder Namen eingeben"
                            autocomplete="off">
-                    <div class="kcs-wiz-ac-dropdown" id="rvMemberDrop"></div>
+                    <div class="kh-wiz-ac-dropdown" id="rvMemberDrop"></div>
                 </div>
             </div>`;
 
@@ -328,12 +333,12 @@
             ).slice(0, 10);
             if (!matches.length) { drop.classList.remove('show'); return; }
             drop.innerHTML = matches.map(m =>
-                `<div class="kcs-wiz-ac-item" data-id="${m.id}" data-name="${escHtml(m.first_name + ' ' + m.last_name)}">
+                `<div class="kh-wiz-ac-item" data-id="${m.id}" data-name="${escHtml(m.first_name + ' ' + m.last_name)}">
                     ${highlightText(m.first_name + ' ' + m.last_name, q)}
                 </div>`
             ).join('');
             drop.classList.add('show');
-            drop.querySelectorAll('.kcs-wiz-ac-item').forEach(item => {
+            drop.querySelectorAll('.kh-wiz-ac-item').forEach(item => {
                 item.addEventListener('mousedown', e => {
                     e.preventDefault();
                     _memberName = item.dataset.name;
@@ -353,7 +358,7 @@
             renderFooter(!!_memberName.trim());
         });
         document.addEventListener('click', e => {
-            if (!input.closest('.kcs-wiz-ac-wrap').contains(e.target)) drop.classList.remove('show');
+            if (!input.closest('.kh-wiz-ac-wrap').contains(e.target)) drop.classList.remove('show');
         });
 
         renderFooter(!!_memberName.trim());
@@ -368,43 +373,43 @@
         if (!_date) _date = today();
 
         b.innerHTML = stepBar() + `
-            <div class="kcs-wiz-section">
-                <div class="kcs-wiz-boat-banner">
+            <div class="kh-wiz-section">
+                <div class="kh-wiz-boat-banner">
                     <i class="bi bi-water"></i>
                     <span><strong>${escHtml(_boatName)}</strong> · <strong>${escHtml(_memberName)}</strong></span>
                 </div>
 
-                <div class="kcs-wiz-field">
-                    <label class="kcs-wiz-lbl kcs-wiz-required">Datum</label>
-                    <input type="date" class="kcs-input" id="rvDate" min="${today()}" value="${_date}">
+                <div class="kh-wiz-field">
+                    <label class="kh-wiz-lbl kh-wiz-required">Datum</label>
+                    <input type="date" class="kh-input" id="rvDate" min="${today()}" max="${maxDay()}" value="${_date}">
                 </div>
 
-                <div class="kcs-wiz-row">
-                    <div class="kcs-wiz-field">
-                        <label class="kcs-wiz-lbl kcs-wiz-required">Von</label>
-                        <input type="time" class="kcs-input" id="rvFrom" value="${_timeFrom}">
+                <div class="kh-wiz-row">
+                    <div class="kh-wiz-field">
+                        <label class="kh-wiz-lbl kh-wiz-required">Von</label>
+                        <input type="time" class="kh-input" id="rvFrom" value="${_timeFrom}">
                     </div>
-                    <div class="kcs-wiz-field">
-                        <label class="kcs-wiz-lbl kcs-wiz-required">Bis</label>
-                        <input type="time" class="kcs-input" id="rvTo" value="${_timeTo}">
+                    <div class="kh-wiz-field">
+                        <label class="kh-wiz-lbl kh-wiz-required">Bis</label>
+                        <input type="time" class="kh-input" id="rvTo" value="${_timeTo}">
                     </div>
                 </div>
 
-                <div class="kcs-wiz-field">
-                    <label class="kcs-wiz-lbl kcs-wiz-required">Grund</label>
-                    <input type="text" class="kcs-input" id="rvReason"
+                <div class="kh-wiz-field">
+                    <label class="kh-wiz-lbl kh-wiz-required">Grund</label>
+                    <input type="text" class="kh-input" id="rvReason"
                            value="${escHtml(_reason)}"
                            placeholder="z.B. Training, Wettkampf, Ausflug…">
                 </div>
 
-                <div class="kcs-wiz-field">
-                    <label class="kcs-wiz-lbl">Telefon für Rückfragen <span class="kcs-wiz-optional">(optional)</span></label>
-                    <input type="tel" class="kcs-input" id="rvPhone"
+                <div class="kh-wiz-field">
+                    <label class="kh-wiz-lbl">Telefon für Rückfragen <span class="kh-wiz-optional">(optional)</span></label>
+                    <input type="tel" class="kh-input" id="rvPhone"
                            value="${escHtml(_phone)}"
                            placeholder="z.B. 0171 123456">
                 </div>
 
-                <div id="rvError" class="kcs-st-error" style="display:none"></div>
+                <div id="rvError" class="kh-st-error" style="display:none"></div>
             </div>`;
 
         const checkValid = () => {
@@ -450,13 +455,13 @@
         if (_phone) form.append('phone', _phone);
 
         try {
-            const res  = await fetch(KCS.apiBase + '/reservations/create.php', { method: 'POST', body: form });
+            const res  = await fetch(KH.apiBase + '/reservations/create.php', { method: 'POST', body: form });
             const data = await res.json();
             if (!data.success) throw new Error(data.message || 'Fehler');
-            KCS.closeModal('reserveModal');
-            KCS.toast('Reservierung gespeichert', 'success');
-            document.dispatchEvent(new CustomEvent('kcs:refresh-boats'));
-            document.dispatchEvent(new CustomEvent('kcs:poll'));
+            KH.closeModal('reserveModal');
+            KH.toast('Reservierung gespeichert', 'success');
+            document.dispatchEvent(new CustomEvent('kh:refresh-boats'));
+            document.dispatchEvent(new CustomEvent('kh:poll'));
         } catch (e) {
             const err = document.getElementById('rvError');
             if (err) { err.style.display = ''; err.textContent = e.message; }
@@ -478,8 +483,8 @@
         _reason      = '';
         _phone       = '';
 
-        if (boatId && window._kcsBoats) {
-            const boat = window._kcsBoats.find(b => b.id === parseInt(boatId, 10));
+        if (boatId && window._khBoats) {
+            const boat = window._khBoats.find(b => b.id === parseInt(boatId, 10));
             if (boat && boat.is_club_boat) {
                 _boatId   = boat.id;
                 _boatName = parseName(boat.name).display;
@@ -492,14 +497,14 @@
         }
 
         render();
-        KCS.openModal('reserveModal');
+        KH.openModal('reserveModal');
     }
 
     // ── Data loading ──────────────────────────────────────────────
 
     async function loadData() {
         try {
-            const mData = await KCS.api('/members/list.php');
+            const mData = await KH.api('/members/list.php');
             _allMembers = Array.isArray(mData) ? mData : (mData.members || []);
         } catch (_) {}
     }
@@ -508,11 +513,11 @@
 
     document.addEventListener('DOMContentLoaded', loadData);
 
-    document.addEventListener('kcs:open-reserve', e => openModal(e.detail?.boatId || null));
+    document.addEventListener('kh:open-reserve', e => openModal(e.detail?.boatId || null));
 
     document.addEventListener('click', e => {
         if (e.target.closest('#ctaBtnReserve')) {
-            document.dispatchEvent(new CustomEvent('kcs:open-reserve'));
+            document.dispatchEvent(new CustomEvent('kh:open-reserve'));
         }
     });
 

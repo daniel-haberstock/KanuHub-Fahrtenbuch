@@ -22,6 +22,9 @@ header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/GuestRegistry.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Nur POST erlaubt'], 405);
@@ -42,8 +45,24 @@ try {
     $startDate = $_POST['start_date'] ?? null;
     $startTime = $_POST['start_time'] ?? null;
 
+    // boat_name aus boat_id nachladen, falls das Frontend nur die ID schickt
+    if (!$boatName && $boatId) {
+        $bs = $db->prepare("SELECT boat_name FROM boats WHERE id = :id");
+        $bs->execute(['id' => (int)$boatId]);
+        $boatName = $bs->fetchColumn() ?: null;
+    }
+
     if (!$boatName || !$startDate || !$startTime) {
         jsonResponse(['success' => false, 'message' => 'Boot, Start-Datum und Start-Uhrzeit sind erforderlich'], 400);
+    }
+
+    // Anhänger-Sonderfall: können sich keiner Fahrt/Gruppe anschließen (wie Original)
+    if ($boatId) {
+        $btStmt = $db->prepare("SELECT boat_type FROM boats WHERE id = :id");
+        $btStmt->execute(['id' => (int)$boatId]);
+        if ($btStmt->fetchColumn() === 'Anhänger') {
+            jsonResponse(['success' => false, 'message' => 'Anhänger können sich keiner Fahrt anschließen.'], 400);
+        }
     }
 
     $db->beginTransaction();
@@ -123,10 +142,53 @@ try {
         }
     }
 
-    // ── 2. Fahrt erstellen (mit trip_group_id) ──────────────────────
+    // ── 2a. Vererbung aus existierendem Trip in der Gruppe ──────────
+    // Anschluss = gemeinsame Fahrt: Start-Datum/-Zeit, Strecke vom Original-Trip
+    // uebernehmen. Anschliessender muss nur Boot + Crew angeben.
+    $inheritedRouteId = null;
+    $inheritedRouteCustom = null;
+    $inheritedStartDate = null;
+    $inheritedStartTime = null;
+    if ($tripGroupId) {
+        $refStmt = $db->prepare(
+            "SELECT route_id, route_custom, start_date, start_time
+             FROM trips
+             WHERE trip_group_id = :gid
+             ORDER BY id ASC LIMIT 1"
+        );
+        $refStmt->execute(['gid' => $tripGroupId]);
+        $ref = $refStmt->fetch(PDO::FETCH_ASSOC);
+        if ($ref) {
+            $inheritedRouteId     = $ref['route_id']     ?: null;
+            $inheritedRouteCustom = $ref['route_custom'] ?: null;
+            $inheritedStartDate   = $ref['start_date']   ?: null;
+            $inheritedStartTime   = $ref['start_time']   ?: null;
+        }
+    } elseif ($joinTripId) {
+        // Solo-Anschluss: vom Solo-Trip selbst
+        $refStmt = $db->prepare("SELECT route_id, route_custom, start_date, start_time FROM trips WHERE id = :id");
+        $refStmt->execute(['id' => $joinTripId]);
+        $ref = $refStmt->fetch(PDO::FETCH_ASSOC);
+        if ($ref) {
+            $inheritedRouteId     = $ref['route_id']     ?: null;
+            $inheritedRouteCustom = $ref['route_custom'] ?: null;
+            $inheritedStartDate   = $ref['start_date']   ?: null;
+            $inheritedStartTime   = $ref['start_time']   ?: null;
+        }
+    }
+
+    // Original-Werte priorisieren (Anschluss = gemeinsame Start-Zeit der Gruppe).
+    // Client-Werte sind nur Fallback, falls aus irgendeinem Grund kein Original
+    // gefunden wurde.
+    $routeId     = $inheritedRouteId     ?: (!empty($_POST['route_id'])     ? (int)$_POST['route_id'] : null);
+    $routeCustom = $inheritedRouteCustom ?: ($_POST['route_custom'] ?? null);
+    $startDate   = $inheritedStartDate   ?: $startDate;
+    $startTime   = $inheritedStartTime   ?: $startTime;
+
+    // ── 2b. Fahrt erstellen (mit trip_group_id) ──────────────────────
     $tripQuery = "
-        INSERT INTO trips (boat_id, boat_name, start_date, start_time, trip_group_id, is_completed, is_backlog)
-        VALUES (:boat_id, :boat_name, :start_date, :start_time, :trip_group_id, 0, 0)
+        INSERT INTO trips (boat_id, boat_name, start_date, start_time, route_id, route_custom, trip_group_id, is_completed, is_backlog)
+        VALUES (:boat_id, :boat_name, :start_date, :start_time, :route_id, :route_custom, :trip_group_id, 0, 0)
     ";
     $tripStmt = $db->prepare($tripQuery);
     $tripStmt->execute([
@@ -134,6 +196,8 @@ try {
         'boat_name'     => $boatName,
         'start_date'    => $startDate,
         'start_time'    => $startTime,
+        'route_id'      => $routeId,
+        'route_custom'  => $routeCustom,
         'trip_group_id' => $tripGroupId,
     ]);
     $newTripId = (int)$db->lastInsertId();
@@ -144,10 +208,10 @@ try {
            ->execute(['trip_id' => $newTripId, 'id' => $tripGroupId]);
     }
 
-    // ── 3. Crew hinzufügen ──────────────────────────────────────────
+    // ── 3. Crew hinzufügen (mit GuestRegistry fuer Externe) ─────────
     $crewQuery = "
-        INSERT INTO trip_crew (trip_id, seat_position, member_id, member_name)
-        VALUES (:trip_id, :seat_position, :member_id, :member_name)
+        INSERT INTO trip_crew (trip_id, seat_position, member_id, guest_id, member_name)
+        VALUES (:trip_id, :seat_position, :member_id, :guest_id, :member_name)
     ";
     $crewStmt = $db->prepare($crewQuery);
 
@@ -158,12 +222,18 @@ try {
 
         // member_id auflösen (direkt oder aus Mitgliedsnummer im Namen)
         $resolvedId = resolveCrewMemberId($crewId, $crewName, $db);
+        $guestId = null;
+        if (!$resolvedId && !empty($crewName)) {
+            try { $guestId = GuestRegistry::findOrCreate($crewName, $db); }
+            catch (\Throwable $e) { error_log('[Kanuhub join-group] GuestRegistry: ' . $e->getMessage()); }
+        }
 
         if (!empty($crewName)) {
             $crewStmt->execute([
                 'trip_id'       => $newTripId,
                 'seat_position' => $seatPosition,
                 'member_id'     => $resolvedId,
+                'guest_id'      => $guestId,
                 'member_name'   => $resolvedId ? null : $crewName,
             ]);
         }
@@ -184,5 +254,5 @@ try {
         $db->rollBack();
     }
     error_log('[Fahrtenbuch api/trips/join-group] Fehler: ' . $e->getMessage());
-    jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

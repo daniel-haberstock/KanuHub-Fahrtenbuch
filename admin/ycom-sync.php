@@ -8,10 +8,10 @@
  *   CLI:                   php /pfad/zu/admin/ycom-sync.php
  *
  * Cronjob via PHP-CLI (täglich um 3:00 Uhr):
- *   0 3 * * * /usr/bin/php /mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/ycom-sync.php >> /mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/ycom-sync.log 2>&1
+ *   0 3 * * * /usr/bin/php /pfad/zum/fahrtenbuch/admin/ycom-sync.php >> /pfad/zum/fahrtenbuch/admin/ycom-sync.log 2>&1
  *
  * Cronjob via HTTP (wenn kein CLI-Zugang verfügbar):
- *   0 3 * * * wget -q -O /dev/null "https://fahrtenbuch.kanuhub.de/admin/ycom-sync.php?token=CHANGE_ME_TOKEN"
+ *   0 3 * * * wget -q -O /dev/null "https://fahrtenbuch.example.org/admin/ycom-sync.php?token=<SYNC_SECRET_TOKEN>"
  */
 
 // Zugang: CLI ohne Auth, Browser mit Admin-Login ODER gültigem Secret-Token.

@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Mitglieder-Statistik-Portal
+ * Kanuhub Fahrtenbuch – Mitglieder-Statistik-Portal
  *
  * Einmaliger Login → Zugriff auf:
  *  - Aktuelle + historische Saisonstatistiken (Navigation per Dropdown)
@@ -23,7 +23,7 @@ try {
     require_once __DIR__ . '/../includes/BadgeRenderer.php';
     $badgesAvailable = true;
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch statistik/index.php] Badge-Klassen konnten nicht geladen werden: ' . $e->getMessage());
+    error_log('[Kanuhub statistik/index.php] Badge-Klassen konnten nicht geladen werden: ' . $e->getMessage());
 }
 
 if (!defined('STATS_SESSION_TIMEOUT')) {
@@ -105,7 +105,7 @@ if (!$loggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email']
                 $error = 'Ungültige E-Mail-Adresse oder Passwort.';
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch statistik login] Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub statistik login] Fehler: ' . $e->getMessage());
             $error = 'Anmeldung derzeit nicht möglich. Bitte später erneut versuchen.';
         }
     } else {
@@ -211,13 +211,15 @@ if ($loggedIn) {
         $stmtFahrten = $db->prepare("
             SELECT t.id, t.start_date, t.start_time, t.end_date, t.end_time,
                    COALESCE(t.boat_name, b.boat_name, '–') AS boot_name,
-                   t.route_custom, t.distance,
+                   t.route_custom, t.distance, t.session_group_id,
+                   sg.name AS tour_name, sg.event_type AS tour_event_type,
                    DATE_FORMAT(t.start_date,'%d.%m.%Y') AS datum_fmt,
                    t.trip_experiences, t.trip_notes,
                    EXISTS(SELECT 1 FROM tracker_sessions ts WHERE ts.trip_id = t.id) AS has_track
             FROM trips t
             JOIN trip_crew tc ON t.id = tc.trip_id
             LEFT JOIN boats b ON t.boat_id = b.id
+            LEFT JOIN session_groups sg ON sg.id = t.session_group_id
             WHERE tc.member_id = ? AND t.is_completed = 1
             AND t.start_date BETWEEN ? AND ?
             ORDER BY t.start_date DESC, t.start_time DESC
@@ -243,21 +245,49 @@ if ($loggedIn) {
             'sonnenaufgang'    => 'Sonnenaufgang',  'sonnenuntergang' => 'Sonnenuntergang',
         ];
 
-        // Letzte 3 abgeschlossene Fahrten (über alle Saisonen)
+        // Letzte abgeschlossene Fahrten (über alle Saisonen) zum Bearbeiten.
+        // Wanderfahrten zählen als EINE Fahrt (Etappen werden zusammengefasst), daher
+        // holen wir mehr Roh-Zeilen und gruppieren danach auf die letzten 3 Einträge.
         $stmtLetzte = $db->prepare("
             SELECT t.id, t.start_date, t.start_time, t.end_date, t.end_time,
                    COALESCE(t.boat_name, b.boat_name, '–') AS boot_name,
-                   t.route_custom, t.distance,
+                   t.route_custom, t.distance, t.session_group_id,
+                   sg.name AS tour_name, sg.event_type AS tour_event_type,
                    DATE_FORMAT(t.start_date,'%d.%m.%Y') AS datum_fmt
             FROM trips t
             JOIN trip_crew tc ON t.id = tc.trip_id
             LEFT JOIN boats b ON t.boat_id = b.id
+            LEFT JOIN session_groups sg ON sg.id = t.session_group_id
             WHERE tc.member_id = ? AND t.is_completed = 1
             ORDER BY t.start_date DESC, t.start_time DESC
-            LIMIT 3
+            LIMIT 40
         ");
         $stmtLetzte->execute([$memberId]);
-        $letztefahrten = $stmtLetzte->fetchAll();
+        $letzteRaw = $stmtLetzte->fetchAll();
+
+        // Gruppieren: Wanderfahrt/Regatta (session_group_id) → ein Eintrag mit Etappen,
+        // Einzelfahrten einzeln. Danach auf die letzten 3 Einträge beschränken.
+        $letzteItems = [];
+        $letzteIdx   = [];
+        foreach ($letzteRaw as $r) {
+            $gid = !empty($r['session_group_id']) ? (int)$r['session_group_id'] : 0;
+            if ($gid) {
+                if (!isset($letzteIdx[$gid])) {
+                    $letzteIdx[$gid] = count($letzteItems);
+                    $letzteItems[] = [
+                        'type'       => 'tour',
+                        'gid'        => $gid,
+                        'name'       => $r['tour_name'] ?? '',
+                        'event_type' => $r['tour_event_type'] ?? 'Wanderfahrt',
+                        'legs'       => [],
+                    ];
+                }
+                $letzteItems[$letzteIdx[$gid]]['legs'][] = $r;
+            } else {
+                $letzteItems[] = ['type' => 'trip', 'trip' => $r];
+            }
+        }
+        $letztefahrten = array_slice($letzteItems, 0, 3);
 
         // Badges (nur wenn Badge-Klassen geladen werden konnten)
         $badges       = ['earned' => [], 'new' => []];
@@ -265,11 +295,15 @@ if ($loggedIn) {
         $almostBadges = [];
         if ($badgesAvailable) {
             try {
+                // Selbstheilung: qualifizierte, aber noch nicht vergebene Badges
+                // nachtragen (z.B. longtrip_first nach mobil beendeter Wanderfahrt).
+                // Idempotent (INSERT IGNORE) — schadet bestehenden Badges nicht.
+                BadgeChecker::checkAndAward($memberId, $db);
                 $badges       = BadgeChecker::getMemberBadges($memberId, $db);
                 $badgeHtml    = BadgeRenderer::renderGrid($badges['earned'], $badges['new']);
                 $almostBadges = BadgeChecker::getAlmostBadges($memberId, $db);
             } catch (\Throwable $e) {
-                error_log('[Fahrtenbuch statistik] Badge-Laden Fehler: ' . $e->getMessage());
+                error_log('[Kanuhub statistik] Badge-Laden Fehler: ' . $e->getMessage());
             }
         }
 
@@ -299,7 +333,7 @@ if ($loggedIn) {
             $workEntries = $wStmt->fetchAll();
             foreach ($workEntries as $we) { $workTotal += (float)$we['hours']; }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch statistik] Arbeitsdienst-Laden Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub statistik] Arbeitsdienst-Laden Fehler: ' . $e->getMessage());
             $workError = 'Arbeitsdienst-Daten konnten nicht geladen werden.';
         }
 
@@ -356,7 +390,7 @@ if ($loggedIn) {
                 $chartClubMonthly[$cs] = $data;
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch statistik] Chart-Daten Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub statistik] Chart-Daten Fehler: ' . $e->getMessage());
         }
 
         // ── Saison-Übersicht (letzte Jahre): km, Fahrten, Ø km ─────────
@@ -386,7 +420,7 @@ if ($loggedIn) {
                 ];
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch statistik] Saison-Übersicht Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub statistik] Saison-Übersicht Fehler: ' . $e->getMessage());
         }
 
         // ── Vorjahres-Vergleichsdaten für Stat-Cards ────────────────────
@@ -410,7 +444,7 @@ if ($loggedIn) {
                 if ((int)$r['id'] === $memberId) { $rangVJ = $idx + 1; break; }
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch statistik] Rang-VJ Fehler: ' . $e->getMessage());
+            error_log('[Kanuhub statistik] Rang-VJ Fehler: ' . $e->getMessage());
         }
 
         $dashboardData = compact(
@@ -425,7 +459,7 @@ if ($loggedIn) {
         );
 
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch statistik] Dashboard-Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+        error_log('[Kanuhub statistik] Dashboard-Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         $dashboardData = ['error' => 'Fehler beim Laden der Daten: ' . $e->getMessage()];
     }
 }
@@ -435,7 +469,7 @@ if ($loggedIn) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mitglieder-Bereich – Fahrtenbuch</title>
+    <title>Mitglieder-Bereich – Kanuhub Fahrtenbuch</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="/assets/css/badges.css">
@@ -495,7 +529,7 @@ if ($loggedIn) {
         <div class="card shadow-lg">
             <div class="card-header bg-primary text-white text-center py-4">
                 <h3 class="mb-0"><i class="bi bi-person-circle"></i> Mitglieder-Bereich</h3>
-                <p class="mb-0 mt-1 opacity-75">Fahrtenbuch</p>
+                <p class="mb-0 mt-1 opacity-75">Kanuhub Fahrtenbuch</p>
             </div>
             <div class="card-body p-4">
                 <?php if ($error): ?>
@@ -563,6 +597,9 @@ if ($loggedIn) {
 <div class="container-lg py-3">
 
     <!-- ── TAB-NAVIGATION ─────────────────────────────────────────────── -->
+    <!-- Aktive Wanderfahrt / Regatta / Trainingslager — wird per wanderfahrt.js befuellt -->
+    <div id="activeWanderfahrtCard" style="display:none;"></div>
+
     <ul class="nav nav-pills nav-member gap-2 mb-4 flex-nowrap overflow-auto pb-1" id="memberTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active" id="tab-stats" data-bs-toggle="pill"
@@ -598,6 +635,12 @@ if ($loggedIn) {
             <button class="nav-link" id="tab-boote" data-bs-toggle="pill"
                     data-bs-target="#pane-boote" type="button" role="tab">
                 <i class="bi bi-life-preserver"></i> Boote
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-wettkampf" data-bs-toggle="pill"
+                    data-bs-target="#pane-wettkampf" type="button" role="tab">
+                <i class="bi bi-trophy"></i> Wettkämpfe
             </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -767,11 +810,11 @@ if ($loggedIn) {
         </div>
         <?php endif; ?>
 
-        <!-- Letzte 3 Fahrten bearbeiten -->
+        <!-- Letzte Fahrten bearbeiten (Wanderfahrten zusammengefasst, Etappen editierbar) -->
         <?php if (!empty($d['letztefahrten'])): ?>
         <div class="card">
             <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-pencil-square"></i> Letzte 3 Fahrten bearbeiten</span>
+                <span><i class="bi bi-pencil-square"></i> Letzte Fahrten bearbeiten</span>
                 <small class="opacity-75">Klick zum Bearbeiten</small>
             </div>
             <div class="card-body p-0">
@@ -780,16 +823,17 @@ if ($loggedIn) {
                         <tr><th>Datum</th><th>Boot</th><th>Strecke</th><th>km</th><th></th></tr>
                     </thead>
                     <tbody>
-                    <?php foreach ($d['letztefahrten'] as $lf): ?>
+                    <?php foreach ($d['letztefahrten'] as $item): ?>
+                        <?php if ($item['type'] === 'trip'): $lf = $item['trip']; ?>
                         <tr class="trip-row-edit"
                             onclick="openEditWindow(<?= (int)$lf['id'] ?>)"
                             title="Klicken zum Bearbeiten">
-                            <td><?= htmlspecialchars($lf['datum_fmt']) ?></td>
+                            <td class="text-nowrap"><?= htmlspecialchars($lf['datum_fmt']) ?></td>
                             <td><?= htmlspecialchars($lf['boot_name']) ?></td>
-                            <td class="text-truncate" style="max-width:120px;">
-                                <?= htmlspecialchars($lf['route_custom'] ?? '–') ?>
+                            <td style="max-width:140px;">
+                                <div class="text-truncate"><?= htmlspecialchars($lf['route_custom'] ?? '–') ?></div>
                             </td>
-                            <td><?= $lf['distance'] ? number_format((float)$lf['distance'], 1, ',', '.') . ' km' : '–' ?></td>
+                            <td class="text-nowrap"><?= $lf['distance'] ? number_format((float)$lf['distance'], 1, ',', '.') . ' km' : '–' ?></td>
                             <td>
                                 <button class="btn btn-sm btn-outline-warning"
                                         onclick="event.stopPropagation(); openEditWindow(<?= (int)$lf['id'] ?>)">
@@ -797,6 +841,43 @@ if ($loggedIn) {
                                 </button>
                             </td>
                         </tr>
+                        <?php else:
+                            // ── Wanderfahrt-Zusammenfassung + editierbare Etappen ──
+                            $legs    = $item['legs'];
+                            $gid     = $item['gid'];
+                            $totalKm = 0.0;
+                            foreach ($legs as $l) { $totalKm += (float)$l['distance']; }
+                            $dates   = array_values(array_filter(array_column($legs, 'datum_fmt')));
+                            $span    = count($dates) > 1 ? (end($dates) . ' – ' . reset($dates)) : ($dates[0] ?? '');
+                            $etype   = $item['event_type'] ?: 'Wanderfahrt';
+                            $icon    = $etype === 'Regatta' ? '🏁' : ($etype === 'Trainingslager' ? '🎯' : '🏕');
+                            $title   = $item['name'] !== '' ? $item['name'] : $etype;
+                        ?>
+                        <tr class="table-info" style="cursor:pointer" onclick="toggleTourLegs('edit-<?= $gid ?>')">
+                            <td class="text-nowrap fw-semibold"><?= htmlspecialchars($span) ?></td>
+                            <td><span class="fw-semibold"><?= $icon ?> <?= htmlspecialchars($title) ?></span></td>
+                            <td class="small text-muted"><?= htmlspecialchars($etype === 'Regatta' ? 'Rennveranstaltung' : $etype) ?> · <?= count($legs) ?> Etappe<?= count($legs) === 1 ? '' : 'n' ?></td>
+                            <td class="text-nowrap fw-bold"><?= number_format($totalKm, 1, ',', '.') ?> km</td>
+                            <td><i class="bi bi-chevron-up" id="tourchev-edit-<?= $gid ?>"></i></td>
+                        </tr>
+                        <?php foreach ($legs as $l): ?>
+                        <tr class="tour-leg-edit-<?= $gid ?> trip-row-edit" style="background:#f6fbff"
+                            onclick="openEditWindow(<?= (int)$l['id'] ?>)" title="Etappe bearbeiten">
+                            <td class="text-nowrap small text-muted ps-4"><?= htmlspecialchars($l['datum_fmt']) ?></td>
+                            <td class="small"><?= htmlspecialchars($l['boot_name']) ?></td>
+                            <td class="small" style="max-width:140px;">
+                                <div class="text-truncate"><?= htmlspecialchars($l['route_custom'] ?? '–') ?></div>
+                            </td>
+                            <td class="text-nowrap small"><?= $l['distance'] ? number_format((float)$l['distance'], 1, ',', '.') . ' km' : '–' ?></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-warning py-0"
+                                        onclick="event.stopPropagation(); openEditWindow(<?= (int)$l['id'] ?>)">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                        <?php endif; ?>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
@@ -956,6 +1037,121 @@ if ($loggedIn) {
         <?php else: ?>
             <div class="alert alert-info"><i class="bi bi-info-circle"></i> Noch keine Daten für diese Saison.</div>
         <?php endif; ?>
+
+        <?php
+        // ── Vereins-Bestenliste: Top-Wettkampf-Erfolge der Saison ───────────
+        require_once __DIR__ . '/../includes/CompetitionTracker.php';
+        $clubTopYear = (int)($_GET['saison_year'] ?? date('Y'));
+        if (preg_match('/^(\d{4})-(\d{4})$/', (string)($_GET['saison'] ?? ''), $sm)) {
+            $clubTopYear = (int)$sm[2];  // zweites Jahr der Saison (Oktober..September)
+        }
+        $clubTop = [];
+        try {
+            $clubTop = CompetitionTracker::getClubTopResults($clubTopYear, 20, $db);
+        } catch (\Throwable $e) {
+            error_log('[statistik] club-top: ' . $e->getMessage());
+        }
+        ?>
+        <?php if (!empty($clubTop)): ?>
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-trophy-fill text-warning"></i> Vereins-Bestenliste — Top-Erfolge <?= $clubTopYear ?></h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th class="text-center">Platz</th><th>Datum</th><th>Veranstaltung</th>
+                                <th>Disziplin / Klasse</th><th>Crew</th><th class="text-end">Zeit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($clubTop as $r):
+                            $p = (int)$r['placement'];
+                            $emoji = $p === 1 ? '🥇' : ($p === 2 ? '🥈' : ($p === 3 ? '🥉' : ''));
+                            $crewNames = [];
+                            foreach (($r['crew'] ?? []) as $c) {
+                                if ($c['first_name']) {
+                                    $crewNames[] = htmlspecialchars($c['first_name'] . ' ' . $c['last_name']);
+                                } elseif ($c['guest_display_name']) {
+                                    $crewNames[] = '<em>' . htmlspecialchars($c['guest_display_name']) . '</em>';
+                                } elseif ($c['member_name']) {
+                                    $crewNames[] = '<em>' . htmlspecialchars($c['member_name']) . '</em>';
+                                }
+                            }
+                        ?>
+                            <tr>
+                                <td class="text-center"><?= $emoji ?> <strong><?= $p ?></strong></td>
+                                <td class="small"><?= htmlspecialchars(date('d.m.Y', strtotime($r['start_date']))) ?></td>
+                                <td>
+                                    <?= htmlspecialchars($r['event_name'] ?? '—') ?>
+                                    <?php if (!empty($r['event_location'])): ?>
+                                        <div class="small text-muted"><?= htmlspecialchars($r['event_location']) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?= htmlspecialchars($r['discipline']) ?>
+                                    <?php if ($r['boat_class']): ?>
+                                        <span class="badge bg-secondary"><?= htmlspecialchars($r['boat_class']) ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="small"><?= implode(', ', $crewNames) ?></td>
+                                <td class="text-end">
+                                    <?= $r['race_time_seconds'] ? CompetitionTracker::secondsToHms((int)$r['race_time_seconds']) : '—' ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php
+        // ── Top Externe (Gäste) der Saison ───────────────────────────────────
+        $seasonYearForGuests = $clubTopYear;
+        $guestsTopStmt = $db->prepare(
+            "SELECT g.display_name, COUNT(DISTINCT t.id) AS trips, COALESCE(SUM(t.distance), 0) AS km
+             FROM guests g
+             JOIN trip_crew tc ON tc.guest_id = g.id
+             JOIN trips t      ON t.id        = tc.trip_id
+             WHERE t.is_completed = 1
+               AND t.start_date BETWEEN :s AND :e
+             GROUP BY g.id ORDER BY km DESC LIMIT 10"
+        );
+        $guestsTopStmt->execute([
+            's' => ($seasonYearForGuests - 1) . '-10-01',
+            'e' => $seasonYearForGuests . '-09-30',
+        ]);
+        $guestsTop = $guestsTopStmt->fetchAll(PDO::FETCH_ASSOC);
+        ?>
+        <?php if (!empty($guestsTop)): ?>
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-person-badge text-secondary"></i> Top Externe — Saison <?= $clubTopYear ?></h6>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>#</th><th>Name</th><th class="text-end">Fahrten</th><th class="text-end">km</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($guestsTop as $i => $g): ?>
+                        <tr>
+                            <td><?= $i + 1 ?></td>
+                            <td><em><?= htmlspecialchars($g['display_name']) ?></em></td>
+                            <td class="text-end"><?= (int)$g['trips'] ?></td>
+                            <td class="text-end"><?= number_format((float)$g['km'], 1, ',', '.') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer small text-muted">
+                Externe Personen (ohne Mitgliedsnummer) — zählen nicht in der Mitglieder-Rangliste, aber für die Vereins-Bilanz und Boots-Auslastung.
+            </div>
+        </div>
+        <?php endif; ?>
     </div><!-- /pane-rangliste -->
 
     <!-- ════════════════════════════════════════════════════════════════ -->
@@ -981,10 +1177,37 @@ if ($loggedIn) {
                             <tr><th>Datum</th><th>Boot</th><th>Strecke</th><th class="text-end">km</th><th></th></tr>
                         </thead>
                         <tbody>
-                        <?php foreach ($d['fahrten'] as $f):
-                            $exp   = !empty($f['trip_experiences']) ? (json_decode($f['trip_experiences'], true) ?? []) : [];
-                            $notes = trim($f['trip_notes'] ?? '');
+                        <?php
+                        // Wanderfahrt-/Regatta-Etappen (session_group_id) zu EINER Tour
+                        // zusammenfassen: Summenzeile (Gesamt-km), darunter die Etappen.
+                        // Einzelfahrten bleiben eigene Zeilen.
+                        $fahrtItems = [];
+                        $tourIdx    = [];
+                        foreach ($d['fahrten'] as $f) {
+                            $gid = !empty($f['session_group_id']) ? (int)$f['session_group_id'] : 0;
+                            if ($gid) {
+                                if (!isset($tourIdx[$gid])) {
+                                    $tourIdx[$gid] = count($fahrtItems);
+                                    $fahrtItems[] = [
+                                        'type'       => 'tour',
+                                        'gid'        => $gid,
+                                        'name'       => $f['tour_name'] ?? '',
+                                        'event_type' => $f['tour_event_type'] ?? 'Wanderfahrt',
+                                        'legs'       => [],
+                                    ];
+                                }
+                                $fahrtItems[$tourIdx[$gid]]['legs'][] = $f;
+                            } else {
+                                $fahrtItems[] = ['type' => 'trip', 'trip' => $f];
+                            }
+                        }
                         ?>
+                        <?php foreach ($fahrtItems as $item): ?>
+                            <?php if ($item['type'] === 'trip'):
+                                $f     = $item['trip'];
+                                $exp   = !empty($f['trip_experiences']) ? (json_decode($f['trip_experiences'], true) ?? []) : [];
+                                $notes = trim($f['trip_notes'] ?? '');
+                            ?>
                             <tr>
                                 <td class="text-nowrap"><?= htmlspecialchars($f['datum_fmt']) ?></td>
                                 <td><?= htmlspecialchars($f['boot_name']) ?></td>
@@ -1016,6 +1239,49 @@ if ($loggedIn) {
                                     <?php endif; ?>
                                 </td>
                             </tr>
+                            <?php else:
+                                // ── Tour-Zusammenfassung ──────────────────────────
+                                $legs    = $item['legs'];
+                                $gid     = $item['gid'];
+                                $totalKm = 0.0;
+                                foreach ($legs as $l) { $totalKm += (float)$l['distance']; }
+                                $dates   = array_values(array_filter(array_column($legs, 'datum_fmt')));
+                                $span    = count($dates) > 1 ? (end($dates) . ' – ' . reset($dates)) : ($dates[0] ?? '');
+                                $etype   = $item['event_type'] ?: 'Wanderfahrt';
+                                $icon    = $etype === 'Regatta' ? '🏁' : ($etype === 'Trainingslager' ? '🎯' : '🏕');
+                                $title   = $item['name'] !== '' ? $item['name'] : $etype;
+                            ?>
+                            <tr class="table-info" style="cursor:pointer" onclick="toggleTourLegs('view-<?= $gid ?>')">
+                                <td class="text-nowrap fw-semibold"><?= htmlspecialchars($span) ?></td>
+                                <td>
+                                    <span class="fw-semibold"><?= $icon ?> <?= htmlspecialchars($title) ?></span>
+                                </td>
+                                <td class="small text-muted">
+                                    <?= htmlspecialchars($etype === 'Regatta' ? 'Rennveranstaltung' : $etype) ?> · <?= count($legs) ?> Etappe<?= count($legs) === 1 ? '' : 'n' ?>
+                                </td>
+                                <td class="text-end text-nowrap fw-bold"><?= number_format($totalKm, 1, ',', '.') ?> km</td>
+                                <td class="text-end"><i class="bi bi-chevron-up" id="tourchev-view-<?= $gid ?>"></i></td>
+                            </tr>
+                            <?php foreach ($legs as $l): ?>
+                            <tr class="tour-leg-view-<?= $gid ?>" style="background:#f6fbff">
+                                <td class="text-nowrap small text-muted ps-4"><?= htmlspecialchars($l['datum_fmt']) ?></td>
+                                <td class="small"><?= htmlspecialchars($l['boot_name']) ?></td>
+                                <td class="small" style="max-width:220px;">
+                                    <div class="text-truncate"><?= htmlspecialchars($l['route_custom'] ?? '–') ?></div>
+                                </td>
+                                <td class="text-end text-nowrap small"><?= $l['distance'] ? number_format((float)$l['distance'], 1, ',', '.') : '–' ?> km</td>
+                                <td class="text-end">
+                                    <?php if (!empty($l['has_track'])): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0"
+                                            title="GPS-Track ansehen"
+                                            onclick="event.stopPropagation(); openTripTrackModal(<?= (int)$l['id'] ?>, 'Etappe <?= htmlspecialchars($l['datum_fmt']) ?>')">
+                                        <i class="bi bi-map"></i>
+                                    </button>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                         </tbody>
                     </table>
@@ -1140,6 +1406,133 @@ if ($loggedIn) {
             </div>
         </div>
     </div><!-- /pane-boote -->
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- TAB: WETTKÄMPFE                                                  -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <div class="tab-pane fade" id="pane-wettkampf" role="tabpanel">
+        <?php
+        require_once __DIR__ . '/../includes/CompetitionTracker.php';
+        $myResults = CompetitionTracker::getMemberResults($memberId, null, $db);
+        $myBest    = CompetitionTracker::getMemberBestTimes($memberId, $db);
+
+        $missingStmt = $db->prepare(
+            "SELECT t.id, t.start_date, t.boat_name, t.session_group_id, sg.name AS event_name
+             FROM trips t
+             JOIN trip_crew tc ON tc.trip_id = t.id
+             LEFT JOIN session_groups sg ON sg.id = t.session_group_id
+             LEFT JOIN competition_results cr ON cr.trip_id = t.id
+             WHERE tc.member_id = ? AND t.session_type = 'Regatta' AND t.is_completed = 1
+               AND cr.id IS NULL
+             ORDER BY t.start_date DESC"
+        );
+        $missingStmt->execute([$memberId]);
+        $missingResults = $missingStmt->fetchAll(PDO::FETCH_ASSOC);
+        ?>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h4 class="mb-0"><i class="bi bi-trophy text-warning"></i> Meine Wettkämpfe</h4>
+            <small class="text-muted"><?= count($myResults) ?> Teilnahme(n) gesamt</small>
+        </div>
+
+        <?php if (!empty($missingResults)): ?>
+        <div class="alert alert-info">
+            <strong>Ergebnis nachtragen:</strong>
+            <div class="mt-2">
+            <?php foreach ($missingResults as $mr): ?>
+                <button class="btn btn-sm btn-outline-primary me-2 mb-2 cr-trigger" data-trip-id="<?= (int)$mr['id'] ?>">
+                    <i class="bi bi-pencil"></i>
+                    <?= htmlspecialchars($mr['event_name'] ?: ($mr['boat_name'] . ' am ' . $mr['start_date'])) ?>
+                </button>
+            <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if (!empty($myBest)): ?>
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-stopwatch"></i> Meine Bestzeiten</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Disziplin</th><th>Bootsklasse</th><th class="text-end">Bestzeit</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($myBest as $b): ?>
+                        <tr>
+                            <td><?= htmlspecialchars($b['discipline']) ?></td>
+                            <td><?= htmlspecialchars($b['boat_class'] ?? '—') ?></td>
+                            <td class="text-end"><strong><?= CompetitionTracker::secondsToHms((int)$b['best_time_seconds']) ?></strong></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if (empty($myResults) && empty($missingResults)): ?>
+        <div class="alert alert-secondary">
+            <i class="bi bi-info-circle"></i>
+            Noch keine Wettkampf-Teilnahmen erfasst. Beim Trip-Start im Bootshaus „Regatta" auswählen, dann hier später das Ergebnis eintragen.
+        </div>
+        <?php elseif (!empty($myResults)): ?>
+        <div class="table-responsive">
+            <table class="table table-striped table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Datum</th><th>Veranstaltung</th><th>Disziplin / Klasse</th>
+                        <th class="text-center">Platz</th><th class="text-end">Zeit</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($myResults as $r):
+                    $place = $r['placement'] !== null ? (int)$r['placement'] : null;
+                    $parts = $r['participants_total'] !== null ? (int)$r['participants_total'] : null;
+                    $podiumIcon = '';
+                    if ($place === 1) $podiumIcon = '🥇';
+                    elseif ($place === 2) $podiumIcon = '🥈';
+                    elseif ($place === 3) $podiumIcon = '🥉';
+                ?>
+                    <tr>
+                        <td><?= htmlspecialchars(date('d.m.Y', strtotime($r['start_date']))) ?></td>
+                        <td>
+                            <?= htmlspecialchars($r['event_name'] ?: '—') ?>
+                            <?php if ($r['event_location']): ?>
+                                <div class="small text-muted"><?= htmlspecialchars($r['event_location']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <?= htmlspecialchars($r['discipline']) ?>
+                            <?php if ($r['boat_class']): ?>
+                                <span class="badge bg-secondary"><?= htmlspecialchars($r['boat_class']) ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-center">
+                            <?php if ($place): ?>
+                                <strong><?= $podiumIcon ?> <?= $place ?></strong>
+                                <?php if ($parts): ?><span class="text-muted small">/ <?= $parts ?></span><?php endif; ?>
+                            <?php else: ?>
+                                <span class="text-muted">—</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-end">
+                            <?php if ($r['race_time_seconds']): ?>
+                                <?= CompetitionTracker::secondsToHms((int)$r['race_time_seconds']) ?>
+                            <?php else: ?>
+                                <span class="text-muted">—</span>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-secondary cr-trigger" data-trip-id="<?= (int)$r['trip_id'] ?>">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+    </div><!-- /pane-wettkampf -->
 
     <!-- ════════════════════════════════════════════════════════════════ -->
     <!-- TAB: EINSTELLUNGEN                                              -->
@@ -1275,6 +1668,24 @@ if ($loggedIn) {
 })();
 
 // ── Fahrt-Bearbeitung (Kiosk-kompatibel: Modal statt window.open) ───────────
+// Wanderfahrt-Etappen auf-/zuklappen. key ist kontext-spezifisch
+// (z.B. "view-12" oder "edit-12"), damit dieselbe Tour in mehreren
+// Tabellen unabhaengig auf-/zugeklappt werden kann.
+function toggleTourLegs(key) {
+    const rows = document.querySelectorAll('.tour-leg-' + key);
+    const chev = document.getElementById('tourchev-' + key);
+    let collapsed = false;
+    rows.forEach(r => {
+        const hidden = r.style.display === 'none';
+        r.style.display = hidden ? '' : 'none';
+        collapsed = !hidden;
+    });
+    if (chev) {
+        chev.classList.toggle('bi-chevron-up', !collapsed);
+        chev.classList.toggle('bi-chevron-down', collapsed);
+    }
+}
+
 function openEditWindow(tripId) {
     let modal = document.getElementById('editTripModal');
     if (!modal) {
@@ -1368,7 +1779,7 @@ function loadBoote() {
             container.innerHTML = html;
         })
         .catch(err => {
-            console.error('[KCS] Boote laden:', err);
+            console.error('[Kanuhub] Boote laden:', err);
             document.getElementById('boote-container').innerHTML =
                 '<div class="alert alert-info"><i class="bi bi-info-circle"></i> ' +
                 'Bootsverwaltung wird eingerichtet. Bitte versuche es später erneut.</div>';
@@ -1486,7 +1897,7 @@ function openBoatEdit(boatId) {
             });
         })
         .catch(err => {
-            console.error('[KCS] Boot laden:', err);
+            console.error('[Kanuhub] Boot laden:', err);
             alert('Fehler beim Laden des Bootes');
         });
 }
@@ -1647,6 +2058,29 @@ function openBoatEdit(boatId) {
 <?php endif; ?>
 
 <?php include __DIR__ . '/../includes/modals/trip-track-modal.php'; ?>
+<?php include __DIR__ . '/../includes/modals/wanderfahrt-status-modal.php'; ?>
+<?php include __DIR__ . '/../includes/modals/competition-result-modal.php'; ?>
+
+<?php if ($loggedIn): ?>
+<script>
+    window.APP_BASE_PATH = window.APP_BASE_PATH || '';
+    window.WF_MEMBER_ID  = <?= (int)$memberId ?>;
+</script>
+<script src="/assets/js/wanderfahrt.js?v=<?= time() ?>"></script>
+<script src="/assets/js/competition.js?v=<?= time() ?>"></script>
+<script>
+    // Trigger fuer "Ergebnis eintragen"-Buttons im Wettkaempfe-Tab
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('.cr-trigger');
+        if (!btn) return;
+        var tripId = parseInt(btn.getAttribute('data-trip-id'), 10);
+        if (tripId && window.KH_Competition) {
+            window.KH_Competition.onSaved = function() { window.location.reload(); };
+            window.KH_Competition.open(tripId);
+        }
+    });
+</script>
+<?php endif; ?>
 
 </body>
 </html>

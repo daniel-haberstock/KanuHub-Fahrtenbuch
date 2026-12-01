@@ -348,7 +348,7 @@ function setupModalHandlers() {
     });
 
     // Strecken-Auswahl (Neue Fahrt)
-    $('#trip_route').on('kcs:select', function(e, item) {
+    $('#trip_route').on('kh:select', function(e, item) {
         const boatType = $('#trip_boat_type').val();
         if (boatType === 'Anhänger') return;
         if (item && item.id) {
@@ -361,7 +361,7 @@ function setupModalHandlers() {
         const boatType = $('#trip_boat_type').val();
         if (boatType === 'Anhänger') { $('#trip_route_id').val(''); $('#water_field_container').hide(); return; }
         var routeText = $(this).val();
-        var found = _kcsAcFindExact('routes', routeText);
+        var found = _khAcFindExact('routes', routeText);
         if (found) {
             $('#trip_route_id').val(found.id);
             $('#water_field_container').hide();
@@ -373,21 +373,21 @@ function setupModalHandlers() {
     });
 
     // Gewässer-Auswahl
-    $('#trip_water').on('kcs:select', function(e, item) { if (item && item.id) $('#trip_water_id').val(item.id); });
+    $('#trip_water').on('kh:select', function(e, item) { if (item && item.id) $('#trip_water_id').val(item.id); });
     $('#trip_water').on('input', function() {
-        var found = _kcsAcFindExact('waters', $(this).val());
+        var found = _khAcFindExact('waters', $(this).val());
         $('#trip_water_id').val(found ? found.id : '');
     });
 
     // Fahrt beenden – Strecken
-    $('#end_trip_route').on('kcs:select', function(e, item) {
+    $('#end_trip_route').on('kh:select', function(e, item) {
         if (item && item.id) {
             $('#end_trip_route_id').val(item.id);
             if (item.distance && !$('#end_trip_distance').attr('data-gps')) $('#end_trip_distance').val(item.distance);
         }
     });
     $('#end_trip_route').on('input', function() {
-        var found = _kcsAcFindExact('routes', $(this).val());
+        var found = _khAcFindExact('routes', $(this).val());
         if (found) {
             $('#end_trip_route_id').val(found.id);
             if (found.distance && !$('#end_trip_distance').attr('data-gps')) $('#end_trip_distance').val(found.distance);

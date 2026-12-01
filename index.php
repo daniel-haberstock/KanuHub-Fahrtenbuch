@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch Beta - Haupt-Router
+ * Kanuhub Fahrtenbuch Beta - Haupt-Router
  * Laedt gemeinsame Ressourcen, ermittelt das aktive Layout und delegiert.
  */
 
@@ -18,7 +18,15 @@ $loggedIn   = !empty($_SESSION['stats_member_id']);
 $memberId   = $loggedIn ? (int)$_SESSION['stats_member_id'] : null;
 $memberName = $_SESSION['stats_member_name'] ?? null;
 
-$db            = Database::getInstance()->getConnection();
+// DB-Verbindung ausfalltolerant: bei kurzem Internet-/DB-Ausfall NICHT die ganze Seite
+// abbrechen (sonst weiße Seite). Stattdessen $db = null lassen — die Oberfläche wird
+// trotzdem gerendert, das Frontend zieht die Daten anschließend per API (mit Cache-Fallback).
+try {
+    $db = Database::getInstance()->getConnection();
+} catch (\Throwable $e) {
+    error_log('[Kanuhub index.php] DB nicht erreichbar, rendere Shell ohne Live-Daten: ' . $e->getMessage());
+    $db = null;
+}
 $currentSeason = getCurrentSeason();
 
 // ── Vereins-Fortschritt ────────────────────────────────────────
@@ -30,6 +38,7 @@ $_currentYear  = (int)date('Y');
 $_currentMonth = (int)date('m');
 
 try {
+    if (!$db) throw new RuntimeException('DB nicht verfügbar — Fortschritt übersprungen');
     $seasonStart     = getCurrentSeasonStartDate();
     $seasonEnd       = getCurrentSeasonEndDate();
     $lastSeasonStart = date('Y-m-d', strtotime($seasonStart . ' -1 year'));
@@ -57,7 +66,7 @@ try {
     $s->closeCursor();
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch index.php] Vereins-Fortschritt: ' . $e->getMessage());
+    error_log('[Kanuhub index.php] Vereins-Fortschritt: ' . $e->getMessage());
 }
 
 $_seasonPct  = $progressSeasonLast > 0
@@ -103,7 +112,7 @@ $_layout = in_array(ACTIVE_LAYOUT, ['v2', 'classic'], true) ? ACTIVE_LAYOUT : 'v
 
 $_layoutFile = __DIR__ . '/layouts/' . $_layout . '/index.php';
 if (!is_file($_layoutFile)) {
-    error_log('[Fahrtenbuch Router] Layout-Datei fehlt: ' . $_layoutFile . ' — Fallback auf v2');
+    error_log('[Kanuhub Router] Layout-Datei fehlt: ' . $_layoutFile . ' — Fallback auf v2');
     $_layout     = 'v2';
     $_layoutFile = __DIR__ . '/layouts/v2/index.php';
 }

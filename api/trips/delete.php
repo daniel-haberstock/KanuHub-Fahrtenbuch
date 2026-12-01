@@ -7,6 +7,8 @@ header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Nur POST erlaubt'], 405);
@@ -38,14 +40,31 @@ try {
     $deleteTripStmt = $db->prepare($deleteTripQuery);
     $deleteTripStmt->execute(['trip_id' => $tripId]);
 
+    // Zugeordnete GPS-Tracker-Session abbrechen und Tracker wieder freigeben
+    if (!$isTrailer) {
+        try {
+            $ts = $db->prepare("SELECT id, tracker_id FROM tracker_sessions
+                                WHERE trip_id = :tid AND status IN ('assigned','active')");
+            $ts->execute(['tid' => $tripId]);
+            foreach ($ts->fetchAll() as $sess) {
+                $db->prepare("UPDATE tracker_sessions SET status = 'aborted', ended_at = NOW() WHERE id = :id")
+                   ->execute(['id' => $sess['id']]);
+                $db->prepare("UPDATE tracker SET status = 'idle' WHERE id = :id")
+                   ->execute(['id' => $sess['tracker_id']]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[Kanuhub api/trips/delete.php] Tracker-Freigabe Fehler: ' . $e->getMessage());
+        }
+    }
+
     $db->commit();
 
     jsonResponse(['success' => true, 'message' => 'Fahrt erfolgreich gelöscht']);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/trips/delete.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/trips/delete.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     if (isset($db) && $db->inTransaction()) {
         $db->rollBack();
     }
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

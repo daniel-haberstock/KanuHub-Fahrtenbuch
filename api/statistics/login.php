@@ -61,6 +61,6 @@ try {
     ]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/statistics/login.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/statistics/login.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     jsonResponse(['success' => false, 'message' => 'Anmeldung derzeit nicht möglich.'], 500);
 }

@@ -1,4 +1,4 @@
-/* Fahrtenbuch Beta — member.css
+/* Kanuhub Fahrtenbuch Beta — member.css
    Eigenständige Seite (Mitgliederbereich), kein 3-Spalten-Layout */
 
 :root {
@@ -16,7 +16,7 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-body.kcs-member-page {
+body.kh-member-page {
     font-family: 'Inter', system-ui, sans-serif;
     background: var(--km-bg);
     color: var(--km-text);

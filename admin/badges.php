@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Admin: Badge-Verwaltung
+ * Kanuhub Fahrtenbuch – Admin: Badge-Verwaltung
  *
  * Funktionen:
  *  - Badge-Neuberechnung für alle oder einzelne Mitglieder

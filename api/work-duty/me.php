@@ -46,6 +46,6 @@ try {
         'year'            => $year,
     ]);
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch work-duty/me.php] ' . $e->getMessage());
+    error_log('[Kanuhub work-duty/me.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Fehler'], 500);
 }

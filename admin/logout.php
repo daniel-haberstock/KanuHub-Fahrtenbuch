@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Logout – Fahrtenbuch
+ * Admin Logout – Kanuhub Fahrtenbuch
  */
 
 if (session_status() === PHP_SESSION_NONE) {

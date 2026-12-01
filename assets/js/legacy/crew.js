@@ -30,7 +30,7 @@ function buildCrewField(index, isRequired, isExtra) {
         <div class="mb-2 crew-input-group ${isExtra ? 'd-flex align-items-end gap-1' : ''}">
             <div class="${isExtra ? 'flex-grow-1' : ''}">
                 <label for="crew_${index}" class="form-label ${isRequired ? 'required' : ''}">${label}</label>
-                <input type="text" class="form-control crew-input kcs-ac-input" id="crew_${index}" name="crew_${index}"
+                <input type="text" class="form-control crew-input kh-ac-input" id="crew_${index}" name="crew_${index}"
                        data-ac-source="members" autocomplete="off" placeholder="Mitglied auswählen oder Namen eingeben" ${isRequired ? 'required' : ''}>
                 <input type="hidden" id="crew_${index}_id" name="crew_${index}_id">
             </div>
@@ -68,7 +68,7 @@ function renumberCrewFields() {
 }
 
 function bindCrewInputHandlers() {
-    $('.crew-input').off('input kcs:select').on('kcs:select', function(e, item) {
+    $('.crew-input').off('input kh:select').on('kh:select', function(e, item) {
         var crewIdField = $(this).parent().find('input[type=hidden]');
         if (item && item.id) {
             crewIdField.val(item.id);
@@ -81,7 +81,7 @@ function bindCrewInputHandlers() {
     }).on('input', function() {
         var inputValue = $(this).val();
         var crewIdField = $(this).parent().find('input[type=hidden]');
-        var found = _kcsAcFindExact('members', inputValue);
+        var found = _khAcFindExact('members', inputValue);
         crewIdField.val(found ? found.id : '');
         checkCrewMemberWarning();
         // Tracker-Sektion ausblenden wenn Fahrer 1 geleert wird
@@ -131,18 +131,18 @@ function checkCrewMemberWarning() {
     });
 
     const boatName = $('#trip_boat').val();
-    var _clubPrefix = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubBoatPrefix : 'Verein';
-    var _clubName = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubName : 'Verein';
+    var _clubPrefix = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubBoatPrefix : 'KH';
+    var _clubName = window.FahrtenbuchConfig ? window.FahrtenbuchConfig.clubName : 'KH';
     const isClubBoat = boatName && boatName.toUpperCase().startsWith(_clubPrefix.toUpperCase());
 
     $('#trip_warnings .alert-info').remove();
-    $('#trip_warnings .alert-danger-kcs').remove();
+    $('#trip_warnings .alert-danger-kh').remove();
     $('#trip_warnings .alert-warning-passive').remove();
 
     if (isClubBoat && hasNonActiveMember && !hasActiveMember) {
-        var msgHtml = getSystemMessage('club_boat_external', 'alert-danger-kcs');
+        var msgHtml = getSystemMessage('club_boat_external', 'alert-danger-kh');
         if (!msgHtml) {
-            msgHtml = '<div class="alert alert-danger alert-danger-kcs"><i class="bi bi-exclamation-triangle"></i> <strong>WICHTIG:</strong> Die Benutzung von ' + _clubName + '-Booten ist für Externe und passive Mitglieder nur möglich, wenn ein aktives ' + _clubName + '-Mitglied dabei ist.</div>';
+            msgHtml = '<div class="alert alert-danger alert-danger-kh"><i class="bi bi-exclamation-triangle"></i> <strong>WICHTIG:</strong> Die Benutzung von ' + _clubName + '-Booten ist für Externe und passive Mitglieder nur möglich, wenn ein aktives ' + _clubName + '-Mitglied dabei ist.</div>';
         }
         $('#trip_warnings').append(msgHtml);
     }

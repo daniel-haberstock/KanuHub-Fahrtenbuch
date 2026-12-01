@@ -117,6 +117,6 @@ try {
 
 } catch (\Throwable $e) {
     if (isset($db) && $db->inTransaction()) $db->rollBack();
-    error_log('[Fahrtenbuch ycom-sync-ajax] ' . $e->getMessage());
+    error_log('[Kanuhub ycom-sync-ajax] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
 }

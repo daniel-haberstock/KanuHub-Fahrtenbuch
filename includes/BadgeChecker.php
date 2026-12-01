@@ -141,6 +141,26 @@ class BadgeChecker
             }
         }
 
+        // ── Wettkampf-Badges (Regatta) ───────────────────────────────
+        if (!isset($existing['competition_first']) && self::hasCompletedCompetition($memberId, $db)) {
+            $newBadges[] = 'competition_first';
+        }
+        if (!isset($existing['competition_winner']) && self::hasWonCompetition($memberId, $db)) {
+            $newBadges[] = 'competition_winner';
+        }
+        // competition_podium ist scope=season — nur fuer aktuelle Saison vergeben
+        if (!isset($existing['competition_podium']) && self::hasPodiumInSeason($memberId, $db, $seasonStart, $seasonEnd)) {
+            $newBadges[] = 'competition_podium';
+        }
+
+        // ── Wanderfahrt-Badges ───────────────────────────────────────
+        if (!isset($existing['longtrip_first']) && self::hasCompletedLongtrip($memberId, $db)) {
+            $newBadges[] = 'longtrip_first';
+        }
+        if (!isset($existing['longtrip_century']) && self::hasCenturyLongtrip($memberId, $db)) {
+            $newBadges[] = 'longtrip_century';
+        }
+
         // ── Neue Badges speichern ────────────────────────────────────
         if (!empty($newBadges)) {
             $insert = $db->prepare(
@@ -152,6 +172,24 @@ class BadgeChecker
         }
 
         return $newBadges;
+    }
+
+    /**
+     * Badge-Check fuer alle Crew-Mitglieder einer abgeschlossenen Wanderfahrt.
+     * Wird von api/session-groups/finish.php aufgerufen.
+     */
+    public static function checkAfterTour(int $memberId, int $sessionGroupId, PDO $db): array
+    {
+        return self::checkAndAward($memberId, $db);
+    }
+
+    /**
+     * Badge-Check nach Eintragen eines Wettkampf-Ergebnisses.
+     * Wird von api/trips/competition-result.php aufgerufen.
+     */
+    public static function checkAfterCompetition(int $memberId, int $tripId, PDO $db): array
+    {
+        return self::checkAndAward($memberId, $db);
     }
 
     /**
@@ -472,6 +510,96 @@ class BadgeChecker
             return (int)$stmt->fetchColumn();
         } catch (\Throwable $e) {
             return 0; // Spalte noch nicht migriert
+        }
+    }
+
+    // ── Wettkampf-/Wanderfahrt-Helfer ────────────────────────────────────
+
+    private static function hasCompletedCompetition(int $memberId, PDO $db): bool
+    {
+        try {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM competition_results cr
+                 JOIN trip_crew tc ON tc.trip_id = cr.trip_id
+                 WHERE tc.member_id = ?"
+            );
+            $stmt->execute([$memberId]);
+            return (int)$stmt->fetchColumn() > 0;
+        } catch (\Throwable $e) {
+            return false;  // Tabelle noch nicht migriert
+        }
+    }
+
+    private static function hasWonCompetition(int $memberId, PDO $db): bool
+    {
+        try {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM competition_results cr
+                 JOIN trip_crew tc ON tc.trip_id = cr.trip_id
+                 WHERE tc.member_id = ? AND cr.placement = 1"
+            );
+            $stmt->execute([$memberId]);
+            return (int)$stmt->fetchColumn() > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private static function hasPodiumInSeason(int $memberId, PDO $db, string $seasonStart, string $seasonEnd): bool
+    {
+        try {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM competition_results cr
+                 JOIN trip_crew tc ON tc.trip_id = cr.trip_id
+                 JOIN trips t ON t.id = cr.trip_id
+                 WHERE tc.member_id = ?
+                   AND cr.placement IS NOT NULL AND cr.placement <= 3
+                   AND t.start_date >= ? AND t.start_date <= ?"
+            );
+            $stmt->execute([$memberId, $seasonStart, $seasonEnd]);
+            return (int)$stmt->fetchColumn() > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private static function hasCompletedLongtrip(int $memberId, PDO $db): bool
+    {
+        try {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM session_groups sg
+                 JOIN trips t ON t.session_group_id = sg.id
+                 JOIN trip_crew tc ON tc.trip_id = t.id
+                 WHERE tc.member_id = ?
+                   AND sg.event_type = 'Wanderfahrt'
+                   AND sg.is_completed = 1"
+            );
+            $stmt->execute([$memberId]);
+            return (int)$stmt->fetchColumn() > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private static function hasCenturyLongtrip(int $memberId, PDO $db): bool
+    {
+        try {
+            $stmt = $db->prepare(
+                "SELECT sg.id
+                 FROM session_groups sg
+                 JOIN trips t ON t.session_group_id = sg.id
+                 JOIN trip_crew tc ON tc.trip_id = t.id
+                 WHERE tc.member_id = ?
+                   AND sg.event_type = 'Wanderfahrt'
+                   AND sg.is_completed = 1
+                 GROUP BY sg.id
+                 HAVING COALESCE(SUM(t.distance), 0) >= 100
+                 LIMIT 1"
+            );
+            $stmt->execute([$memberId]);
+            return (bool)$stmt->fetch();
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 

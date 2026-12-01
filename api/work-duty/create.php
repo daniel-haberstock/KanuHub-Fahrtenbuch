@@ -44,6 +44,6 @@ try {
 
     jsonResponse(['success' => true, 'id' => $newId, 'message' => 'Eintrag gespeichert']);
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch work-duty/create.php] ' . $e->getMessage());
+    error_log('[Kanuhub work-duty/create.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Fehler beim Speichern'], 500);
 }

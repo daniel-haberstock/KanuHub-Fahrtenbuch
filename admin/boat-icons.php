@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Boot-Icon-Verwaltung
+ * Kanuhub Fahrtenbuch - Boot-Icon-Verwaltung
  *
  * Upload und Verwaltung von Icons für Boote.
  * Icons werden in /assets/icons/boats/ gespeichert.
@@ -107,7 +107,7 @@ $icons = $stmt->fetchAll();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Boot-Icons - Fahrtenbuch</title>
+    <title>Boot-Icons - Kanuhub Fahrtenbuch</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
 </head>

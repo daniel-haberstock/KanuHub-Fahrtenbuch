@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — header.js
+ * Kanuhub Fahrtenbuch Beta — header.js
  * Uhr, Member-Button Event
  */
 (function () {
@@ -30,7 +30,7 @@
         const btn = document.getElementById('btnOpenMember');
         if (btn) {
             btn.addEventListener('click', () =>
-                document.dispatchEvent(new CustomEvent('kcs:open-member')));
+                document.dispatchEvent(new CustomEvent('kh:open-member')));
         }
     });
 

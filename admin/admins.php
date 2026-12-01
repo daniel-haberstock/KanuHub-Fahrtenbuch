@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Administratoren verwalten
+ * Kanuhub Fahrtenbuch - Administratoren verwalten
  *
  * Ermöglicht das Anlegen, Bearbeiten und Löschen von Admin-Zugängen.
  * Jeder Vorstand erhält einen eigenen Login.

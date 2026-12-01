@@ -1,4 +1,5 @@
 AuthType Basic
-AuthName "Fahrtenbuch Administration"
-AuthUserFile /mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/.htpasswd
+AuthName "Kanuhub Fahrtenbuch Administration"
+# Pfad an den Server anpassen (Docker: /var/www/fahrtenbuch/admin/.htpasswd)
+AuthUserFile /var/www/fahrtenbuch/admin/.htpasswd
 Require valid-user

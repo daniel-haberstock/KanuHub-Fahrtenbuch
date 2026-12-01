@@ -1,5 +1,5 @@
 /**
- * Fahrtenbuch Beta — dashboard.js
+ * Kanuhub Fahrtenbuch Beta — dashboard.js
  * Task 05: KPI-Cards, CTA-Hero, CTA-Grid, Statistik-Teaser
  */
 (function () {
@@ -10,14 +10,14 @@
     function setKpi(id, value, sub) {
         const card = document.getElementById(id);
         if (!card) return;
-        const valEl = card.querySelector('.kcs-kpi-value');
-        const subEl = card.querySelector('.kcs-kpi-sub') || document.getElementById(id + 'Sub');
+        const valEl = card.querySelector('.kh-kpi-value');
+        const subEl = card.querySelector('.kh-kpi-sub') || document.getElementById(id + 'Sub');
         if (valEl) valEl.textContent = value;
         if (subEl && sub !== undefined) subEl.innerHTML = sub;
     }
 
     function updateBoatKpis() {
-        const boats = window._kcsBoats || [];
+        const boats = window._khBoats || [];
         if (!boats.length) return;
 
         const nonTrailer = boats.filter(b => (b.type_full || '').toLowerCase() !== 'anhänger');
@@ -38,7 +38,7 @@
 
     async function loadKpis() {
         try {
-            const d = await KCS.api('/statistics/kpis.php');
+            const d = await KH.api('/statistics/kpis.php');
             if (!d.success) return;
 
             const fmtKm = km => km.toLocaleString('de-DE', { minimumFractionDigits: 1 }) + ' km';
@@ -50,8 +50,8 @@
                 if (prevKm > 0) {
                     const pct     = Math.round(diffKm / prevKm * 100);
                     const pctSign = pct >= 0 ? '+' : '';
-                    const cls     = pct >= 0 ? 'kcs-kpi-pct--pos' : 'kcs-kpi-pct--neg';
-                    pctHtml = ` <span class="kcs-kpi-pct ${cls}">${pctSign}${pct}%</span>`;
+                    const cls     = pct >= 0 ? 'kh-kpi-pct--pos' : 'kh-kpi-pct--neg';
+                    pctHtml = ` <span class="kh-kpi-pct ${cls}">${pctSign}${pct}%</span>`;
                 }
                 return `${diffStr}${pctHtml}`;
             };
@@ -80,42 +80,42 @@
 
         if (activeTrip) {
             el.innerHTML = `
-                <button class="kcs-cta-hero kcs-cta-hero--red" id="ctaEndTrip">
-                    <span class="kcs-cta-hero__icon"><i class="bi bi-flag-fill"></i></span>
-                    <span class="kcs-cta-hero__body">
-                        <span class="kcs-cta-hero__title">Fahrt beenden</span>
-                        <span class="kcs-cta-hero__sub">${activeTrip.boat_name} · seit ${activeTrip.start_time}</span>
+                <button class="kh-cta-hero kh-cta-hero--red" id="ctaEndTrip">
+                    <span class="kh-cta-hero__icon"><i class="bi bi-flag-fill"></i></span>
+                    <span class="kh-cta-hero__body">
+                        <span class="kh-cta-hero__title">Fahrt beenden</span>
+                        <span class="kh-cta-hero__sub">${activeTrip.boat_name} · seit ${activeTrip.start_time}</span>
                     </span>
-                    <i class="bi bi-chevron-right kcs-cta-hero__arrow"></i>
+                    <i class="bi bi-chevron-right kh-cta-hero__arrow"></i>
                 </button>`;
             el.querySelector('#ctaEndTrip').addEventListener('click', () =>
-                document.dispatchEvent(new CustomEvent('kcs:end-trip', { detail: {
+                document.dispatchEvent(new CustomEvent('kh:end-trip', { detail: {
                     tripId:      activeTrip.id,
                     isTrailer:   !!activeTrip.is_trailer,
                     sourceTable: activeTrip.source_table || 'trips',
                 } })));
         } else {
             el.innerHTML = `
-                <button class="kcs-cta-hero kcs-cta-hero--green" id="ctaStartTrip">
-                    <span class="kcs-cta-hero__icon"><i class="bi bi-play-circle-fill"></i></span>
-                    <span class="kcs-cta-hero__body">
-                        <span class="kcs-cta-hero__title">Neue Fahrt beginnen</span>
-                        <span class="kcs-cta-hero__sub" id="ctaHeroSub">Boot wählen und los</span>
+                <button class="kh-cta-hero kh-cta-hero--green" id="ctaStartTrip">
+                    <span class="kh-cta-hero__icon"><i class="bi bi-play-circle-fill"></i></span>
+                    <span class="kh-cta-hero__body">
+                        <span class="kh-cta-hero__title">Neue Fahrt beginnen</span>
+                        <span class="kh-cta-hero__sub" id="ctaHeroSub">Boot wählen und los</span>
                     </span>
-                    <i class="bi bi-chevron-right kcs-cta-hero__arrow"></i>
+                    <i class="bi bi-chevron-right kh-cta-hero__arrow"></i>
                 </button>`;
             el.querySelector('#ctaStartTrip').addEventListener('click', () =>
-                document.dispatchEvent(new CustomEvent('kcs:start-trip', { detail: { boatId: null } })));
+                document.dispatchEvent(new CustomEvent('kh:start-trip', { detail: { boatId: null } })));
         }
     }
 
     async function checkActiveTrip() {
-        if (!KCS.loggedIn) { renderHero(null); return; }
+        if (!KH.loggedIn) { renderHero(null); return; }
         try {
-            const data = await KCS.api('/trips/active.php');
+            const data = await KH.api('/trips/active.php');
             const trips = Array.isArray(data) ? data : (data.trips || []);
-            const mine  = trips.find(t => t.crew_names && KCS.memberName &&
-                t.crew_names.includes(KCS.memberName.split(' ')[0]));
+            const mine  = trips.find(t => t.crew_names && KH.memberName &&
+                t.crew_names.includes(KH.memberName.split(' ')[0]));
             renderHero(mine || null);
         } catch (e) {
             renderHero(null);
@@ -126,20 +126,20 @@
 
     function bindCtaGrid() {
         document.getElementById('ctaJoin')?.addEventListener('click', () =>
-            document.dispatchEvent(new CustomEvent('kcs:open-join')));
+            document.dispatchEvent(new CustomEvent('kh:open-join')));
         document.getElementById('ctaReserve')?.addEventListener('click', () =>
-            document.dispatchEvent(new CustomEvent('kcs:open-reserve')));
+            document.dispatchEvent(new CustomEvent('kh:open-reserve')));
         document.getElementById('ctaBacklog')?.addEventListener('click', () =>
-            document.dispatchEvent(new CustomEvent('kcs:start-trip', { detail: { boatId: null, backlog: true } })));
+            document.dispatchEvent(new CustomEvent('kh:start-trip', { detail: { boatId: null, backlog: true } })));
         document.getElementById('ctaMember')?.addEventListener('click', () => {
-            if (KCS.loggedIn) {
-                window.location.href = (KCS.basePath || '') + '/statistik/';
+            if (KH.loggedIn) {
+                window.location.href = (KH.basePath || '') + '/statistik/';
             } else {
-                KCS.openModal('memberLoginModal');
+                KH.openModal('memberLoginModal');
             }
         });
         document.getElementById('ctaTeaserLogin')?.addEventListener('click', () =>
-            KCS.openModal('loginModal'));
+            KH.openModal('loginModal'));
     }
 
     // ── Active-Trip-Count für Anschließen-Button ──────────────────
@@ -158,15 +158,15 @@
         const wrap = document.getElementById('teaserLeaderboard');
         if (!wrap) return;
         try {
-            const s    = KCS.currentSeason || '';
-            const data = await KCS.api('/statistics/leaderboard.php?limit=4&season=' + encodeURIComponent(s));
+            const s    = KH.currentSeason || '';
+            const data = await KH.api('/statistics/leaderboard.php?limit=4&season=' + encodeURIComponent(s));
             if (!data.success || !data.rows?.length) return;
 
             wrap.innerHTML = data.rows.map((r, i) => `
-                <div class="kcs-teaser-row">
-                    <span class="kcs-teaser-rank">${['🥇','🥈','🥉','4.'][i] || (i+1) + '.'}</span>
-                    <span class="kcs-teaser-name">${r.name}</span>
-                    <span class="kcs-teaser-km">${r.km.toLocaleString('de-DE', {minimumFractionDigits:1})} km</span>
+                <div class="kh-teaser-row">
+                    <span class="kh-teaser-rank">${['🥇','🥈','🥉','4.'][i] || (i+1) + '.'}</span>
+                    <span class="kh-teaser-name">${r.name}</span>
+                    <span class="kh-teaser-km">${r.km.toLocaleString('de-DE', {minimumFractionDigits:1})} km</span>
                 </div>`).join('');
         } catch (e) { /* silent */ }
     }
@@ -191,21 +191,21 @@
 
         // Titel mit farbigem Punkt
         titleEl.innerHTML = evt.color
-            ? `<span class="kcs-event-info-dot" style="background:${escHtml(evt.color)}"></span>${escHtml(name)}`
+            ? `<span class="kh-event-info-dot" style="background:${escHtml(evt.color)}"></span>${escHtml(name)}`
             : escHtml(name);
 
         // Verantwortlich
         const verantwHtml = evt.verantwortlich
-            ? `<div class="kcs-event-info-row">
-                   <span class="kcs-event-info-label">Verantwortlich</span>
+            ? `<div class="kh-event-info-row">
+                   <span class="kh-event-info-label">Verantwortlich</span>
                    <span>${escHtml(evt.verantwortlich)}</span>
                </div>`
             : '';
 
         // Kategorie
         const katHtml = evt.kategorie
-            ? `<div class="kcs-event-info-row">
-                   <span class="kcs-event-info-label">Kategorie</span>
+            ? `<div class="kh-event-info-row">
+                   <span class="kh-event-info-label">Kategorie</span>
                    <span>${escHtml(evt.kategorie)}</span>
                </div>`
             : '';
@@ -213,23 +213,23 @@
         const hasDesc = evt.description && evt.description.trim();
 
         bodyEl.innerHTML = `
-            <div class="kcs-event-info">
-                <div class="kcs-event-info-meta">
-                    <div class="kcs-event-info-row">
-                        <span class="kcs-event-info-label">Datum</span>
+            <div class="kh-event-info">
+                <div class="kh-event-info-meta">
+                    <div class="kh-event-info-row">
+                        <span class="kh-event-info-label">Datum</span>
                         <span>${dateFormatted}</span>
                     </div>
-                    <div class="kcs-event-info-row">
-                        <span class="kcs-event-info-label">Uhrzeit</span>
+                    <div class="kh-event-info-row">
+                        <span class="kh-event-info-label">Uhrzeit</span>
                         <span>${time ? time + ' Uhr' : 'Ganztägig'}</span>
                     </div>
                     ${verantwHtml}
                     ${katHtml}
                 </div>
-                ${hasDesc ? `<div class="kcs-event-info-desc">${evt.description}</div>` : ''}
+                ${hasDesc ? `<div class="kh-event-info-desc">${evt.description}</div>` : ''}
             </div>`;
 
-        KCS.openModal('eventInfoModal');
+        KH.openModal('eventInfoModal');
     }
 
     async function loadEvents() {
@@ -239,7 +239,7 @@
         if (!list || !card) return;
 
         try {
-            const data = await KCS.api('/events/upcoming.php?limit=5');
+            const data = await KH.api('/events/upcoming.php?limit=5');
             const events = data.events || data || [];
             if (!events.length) return;
 
@@ -256,43 +256,43 @@
                 const d = new Date(e.date + 'T00:00:00');
                 const dateStr = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
                 const colorDot = e.color
-                    ? `<span class="kcs-event-dot" style="background:${escHtml(e.color)}"></span>`
+                    ? `<span class="kh-event-dot" style="background:${escHtml(e.color)}"></span>`
                     : '';
                 return `
-                <div class="kcs-event-row">
-                    <div class="kcs-event-date">
-                        ${isToday ? '<span class="kcs-badge kcs-badge--red kcs-badge--sm">HEUTE</span>'
-                                  : '<span class="kcs-event-day">' + dateStr + '</span>'}
-                        <span class="kcs-event-time">${e.start_time ? e.start_time.slice(0,5) : ''}</span>
+                <div class="kh-event-row">
+                    <div class="kh-event-date">
+                        ${isToday ? '<span class="kh-badge kh-badge--red kh-badge--sm">HEUTE</span>'
+                                  : '<span class="kh-event-day">' + dateStr + '</span>'}
+                        <span class="kh-event-time">${e.start_time ? e.start_time.slice(0,5) : ''}</span>
                     </div>
-                    <div class="kcs-event-body">
-                        <div class="kcs-event-title">${colorDot}${escHtml(e.title || e.name || '')}</div>
+                    <div class="kh-event-body">
+                        <div class="kh-event-title">${colorDot}${escHtml(e.title || e.name || '')}</div>
                     </div>
-                    <div class="kcs-event-actions">
-                        <button class="kcs-btn kcs-btn--ghost kcs-btn--icon kcs-btn--sm kcs-event-info-btn"
+                    <div class="kh-event-actions">
+                        <button class="kh-btn kh-btn--ghost kh-btn--icon kh-btn--sm kh-event-info-btn"
                                 title="Details"
                                 data-event='${JSON.stringify(e).replace(/'/g, "&#39;")}'>
                             <i class="bi bi-info-circle"></i>
                         </button>
-                        ${isToday ? `<button class="kcs-btn kcs-btn--green kcs-btn--sm kcs-event-join"
+                        ${isToday ? `<button class="kh-btn kh-btn--green kh-btn--sm kh-event-join"
                                              data-event='${JSON.stringify(e).replace(/'/g, "&#39;")}'>Teilnehmen →</button>` : ''}
                     </div>
                 </div>`;
             }).join('');
 
             // Info-Buttons
-            list.querySelectorAll('.kcs-event-info-btn').forEach(btn => {
+            list.querySelectorAll('.kh-event-info-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
                     try { openEventInfoModal(JSON.parse(btn.dataset.event)); } catch (_) {}
                 });
             });
 
             // Teilnehmen-Buttons → Start-Trip Wizard mit Event vorbelegt
-            list.querySelectorAll('.kcs-event-join').forEach(btn => {
+            list.querySelectorAll('.kh-event-join').forEach(btn => {
                 btn.addEventListener('click', () => {
                     try {
                         const evt = JSON.parse(btn.dataset.event);
-                        document.dispatchEvent(new CustomEvent('kcs:start-trip', { detail: { boatId: null, event: evt } }));
+                        document.dispatchEvent(new CustomEvent('kh:start-trip', { detail: { boatId: null, event: evt } }));
                     } catch (_) {}
                 });
             });
@@ -305,7 +305,7 @@
 
     async function init() {
         // Listener zuerst setzen — boats.js kann vor checkActiveTrip fertig sein
-        document.addEventListener('kcs:boats-loaded', e => {
+        document.addEventListener('kh:boats-loaded', e => {
             const sub = document.getElementById('ctaHeroSub');
             if (sub && e.detail?.available !== undefined) {
                 sub.textContent = e.detail.available + ' Boote verfügbar';
@@ -313,7 +313,7 @@
             updateBoatKpis();
 
             // Aktive Fahrten für "Anschließen"-Sub
-            KCS.api('/trips/active.php').then(d => {
+            KH.api('/trips/active.php').then(d => {
                 updateJoinSub(Array.isArray(d) ? d : (d.trips || []));
             }).catch(() => {});
         }, { once: false });
@@ -326,12 +326,12 @@
     }
 
     document.addEventListener('DOMContentLoaded', init);
-    document.addEventListener('kcs:poll', () => {
+    document.addEventListener('kh:poll', () => {
         checkActiveTrip();
         loadKpis();
         updateBoatKpis();
     });
-    document.addEventListener('kcs:login',  init);
-    document.addEventListener('kcs:logout', () => renderHero(null));
+    document.addEventListener('kh:login',  init);
+    document.addEventListener('kh:logout', () => renderHero(null));
 
 })();

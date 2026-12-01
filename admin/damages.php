@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Schadenverwaltung
+ * Kanuhub Fahrtenbuch - Schadenverwaltung
  */
 
 require_once __DIR__ . '/auth_check.php';
@@ -21,6 +21,18 @@ $members = $membersStmt->fetchAll();
 $action = $_POST['action'] ?? null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Nutzbarkeit ändern (Bootswart entscheidet über Sperre)
+    if ($action === 'set_type') {
+        $newType = $_POST['damage_type'] ?? '';
+        if (in_array($newType, ['Boot voll nutzbar', 'Boot eingeschränkt nutzbar', 'Boot nicht nutzbar'], true)) {
+            $db->prepare("UPDATE boat_damages SET damage_type = :t WHERE id = :id AND is_fixed = 0")
+               ->execute(['t' => $newType, 'id' => (int)($_POST['id'] ?? 0)]);
+            $successMessage = $newType === 'Boot nicht nutzbar'
+                ? 'Boot ist jetzt gesperrt.'
+                : 'Nutzbarkeit aktualisiert – Boot ist nicht gesperrt.';
+        }
+    }
+
     if ($action === 'mark_fixed') {
         $id = $_POST['id'] ?? null;
         $fixedByMemberId = $_POST['fixed_by_member_id'] ?? null;
@@ -237,11 +249,30 @@ if ($repairMode) {
                                                             $badgeColor = 'info';
                                                         }
                                                         ?>
-                                                        <span class="badge bg-<?php echo $badgeColor; ?>">
-                                                            <?php echo e($damage['damage_type']); ?>
-                                                        </span>
+                                                        <form method="post" class="d-flex gap-1 align-items-center">
+                                                            <input type="hidden" name="action" value="set_type">
+                                                            <input type="hidden" name="id" value="<?php echo (int)$damage['id']; ?>">
+                                                            <select name="damage_type" class="form-select form-select-sm border-<?php echo $badgeColor; ?>" onchange="this.form.submit()" title="Nutzbarkeit (Nicht nutzbar = Boot gesperrt)">
+                                                                <?php foreach (['Boot voll nutzbar', 'Boot eingeschränkt nutzbar', 'Boot nicht nutzbar'] as $opt): ?>
+                                                                <option value="<?php echo e($opt); ?>" <?php echo $damage['damage_type'] === $opt ? 'selected' : ''; ?>><?php echo e($opt); ?></option>
+                                                                <?php endforeach; ?>
+                                                                <?php if (!in_array($damage['damage_type'], ['Boot voll nutzbar', 'Boot eingeschränkt nutzbar', 'Boot nicht nutzbar'], true)): ?>
+                                                                <option value="" selected>(ungültig – gilt als gesperrt)</option>
+                                                                <?php endif; ?>
+                                                            </select>
+                                                        </form>
+                                                        <?php if (!empty($damage['damage_category'])): ?>
+                                                            <span class="badge bg-light text-dark border mt-1"><?php echo e($damage['damage_category']); ?></span>
+                                                        <?php endif; ?>
                                                     </td>
-                                                    <td><?php echo e(substr($damage['damage_description'], 0, 100)) . (strlen($damage['damage_description']) > 100 ? '...' : ''); ?></td>
+                                                    <td>
+                                                        <?php echo e(mb_substr($damage['damage_description'], 0, 100)) . (mb_strlen($damage['damage_description']) > 100 ? '...' : ''); ?>
+                                                        <?php if (!empty($damage['photo_path'])): ?>
+                                                            <br><a href="../<?php echo e($damage['photo_path']); ?>" target="_blank" rel="noopener">
+                                                                <img src="../<?php echo e($damage['photo_path']); ?>" alt="Foto" style="max-height:60px;border-radius:4px;margin-top:4px">
+                                                            </a>
+                                                        <?php endif; ?>
+                                                    </td>
                                                     <td>
                                                         <?php if ($damage['reporter_first']): ?>
                                                             <?php echo e($damage['reporter_first'] . ' ' . $damage['reporter_last']); ?>

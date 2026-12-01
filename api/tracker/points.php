@@ -86,7 +86,7 @@ try {
     $db->commit();
 } catch (\Throwable $e) {
     $db->rollBack();
-    error_log('[Fahrtenbuch tracker points] ' . $e->getMessage());
+    error_log('[Kanuhub tracker points] ' . $e->getMessage());
     jsonResponse(['error' => 'db_error', 'message' => 'insert failed'], 500);
 }
 

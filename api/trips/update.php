@@ -7,6 +7,9 @@ header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/TripOverlap.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Nur POST erlaubt'], 405);
@@ -37,6 +40,45 @@ try {
 
     if (!$boatName || !$startDate || !$startTime) {
         jsonResponse(['success' => false, 'message' => 'Boot, Start-Datum und Start-Uhrzeit sind erforderlich'], 400);
+    }
+
+    // ── Ueberschneidungspruefung (die eigene Fahrt ausgenommen) ──
+    $crew = [];
+    $seat = 1;
+    while (isset($_POST['crew_' . $seat])) {
+        $crewName = $_POST['crew_' . $seat];
+        $crewId   = $_POST['crew_' . $seat . '_id'] ?? null;
+        if ($crewId === '' || $crewId === '0') {
+            $crewId = null;
+        }
+        if (!empty($crewName)) {
+            $crew[] = [
+                'member_id' => $crewId ? (int)$crewId : null,
+                'guest_id'  => null,
+                'name'      => $crewName,
+            ];
+        }
+        $seat++;
+    }
+
+    $conflicts = TripOverlap::find($db, [
+        'start_date'         => $startDate,
+        'start_time'         => $startTime,
+        'end_date'           => $endDate,
+        'end_time'           => $endTime,
+        'boat_id'            => $boatId,
+        'boat_name'          => $boatName,
+        'crew'               => $crew,
+        'is_closed'          => $isCompleted,
+        'exclude_trip_id'    => $tripId,
+        'exclude_is_trailer' => $isTrailer,
+    ]);
+    if ($conflicts) {
+        jsonResponse([
+            'success'   => false,
+            'message'   => TripOverlap::message($conflicts),
+            'conflicts' => $conflicts,
+        ], 409);
     }
 
     $db->beginTransaction();
@@ -118,9 +160,9 @@ try {
     jsonResponse(['success' => true, 'message' => 'Fahrt erfolgreich aktualisiert']);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/trips/update.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/trips/update.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     if (isset($db) && $db->inTransaction()) {
         $db->rollBack();
     }
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

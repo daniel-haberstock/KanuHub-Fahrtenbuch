@@ -369,7 +369,7 @@
             .then(function(r) {
                 if (!r.ok) {
                     return r.text().then(function(text) {
-                        console.error('[KCS] Badge-API HTTP ' + r.status + ':', text.substring(0, 500));
+                        console.error('[Kanuhub] Badge-API HTTP ' + r.status + ':', text.substring(0, 500));
                         throw new Error('HTTP ' + r.status);
                     });
                 }
@@ -377,7 +377,7 @@
             })
             .then(function(d) {
                 if (!d.success) {
-                    console.error('[KCS] Badge-API Fehler:', d.message);
+                    console.error('[Kanuhub] Badge-API Fehler:', d.message);
                     container.innerHTML = '<p class="text-danger"><i class="bi bi-exclamation-triangle"></i> ' + (d.message || 'Fehler beim Laden der Badges.') + '</p>';
                     return;
                 }
@@ -425,7 +425,7 @@
                 // Badge-Grid
                 container.innerHTML = d.badge_grid_html || '<p class="text-muted">Noch keine Errungenschaften verdient.</p>';
             }).catch(function(err) {
-                console.error('[KCS] Badge-Laden fehlgeschlagen:', err);
+                console.error('[Kanuhub] Badge-Laden fehlgeschlagen:', err);
                 container.innerHTML = '<p class="text-danger"><i class="bi bi-exclamation-triangle"></i> Errungenschaften konnten nicht geladen werden. Details in der Konsole.</p>';
             });
     }

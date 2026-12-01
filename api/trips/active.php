@@ -12,6 +12,10 @@ try {
     $db = Database::getInstance()->getConnection();
 
     // Aktive Fahrten aus beiden Tabellen (trips und trailer_trips)
+    // Zusatz-Felder fuer Dashboard-Gruppierung:
+    //   route_label      — Strecke fuer Gruppentitel (Route-Description oder Freitext)
+    //   trip_group_source_type — 'termin' | 'local_event' | 'manual' fuer Titel-Logik
+    //   session_group_id / session_group_name — Wanderfahrt/Regatta-Tour
     $query = "
         SELECT * FROM (
             SELECT
@@ -27,10 +31,17 @@ try {
                 t.is_overdue,
                 t.trip_group_id,
                 tg.name as trip_group_name,
+                tg.source_type as trip_group_source_type,
+                t.session_group_id,
+                sg.name as session_group_name,
+                sg.event_type as session_event_type,
+                COALESCE(r.description, t.route_custom) as route_label,
                 'trips' as source_table
             FROM trips t
             LEFT JOIN boats b ON t.boat_id = b.id
             LEFT JOIN trip_groups tg ON t.trip_group_id = tg.id
+            LEFT JOIN routes r ON t.route_id = r.id
+            LEFT JOIN session_groups sg ON t.session_group_id = sg.id
             WHERE t.is_completed = 0
 
             UNION ALL
@@ -48,10 +59,17 @@ try {
                 t.is_overdue,
                 t.trip_group_id,
                 tg.name as trip_group_name,
+                tg.source_type as trip_group_source_type,
+                t.session_group_id,
+                sg.name as session_group_name,
+                sg.event_type as session_event_type,
+                COALESCE(r.description, t.route_custom) as route_label,
                 'trailer_trips' as source_table
             FROM trailer_trips t
             LEFT JOIN boats b ON t.boat_id = b.id
             LEFT JOIN trip_groups tg ON t.trip_group_id = tg.id
+            LEFT JOIN routes r ON t.route_id = r.id
+            LEFT JOIN session_groups sg ON t.session_group_id = sg.id
             WHERE t.is_completed = 0
         ) AS combined_trips
         ORDER BY start_date DESC, start_time_raw DESC
@@ -115,6 +133,6 @@ try {
     jsonResponse(['success' => true, 'trips' => $trips]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/trips/active.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/trips/active.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

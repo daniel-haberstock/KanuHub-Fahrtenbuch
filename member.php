@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch Beta — member.php
+ * Kanuhub Fahrtenbuch Beta — member.php
  * Legacy-Wrapper: Der Mitgliederbereich liegt unter /statistik/ (Original-Logik).
  * Diese Datei leitet alle Anfragen (inkl. Login-POST, Logout, Heartbeat) dorthin um.
  */

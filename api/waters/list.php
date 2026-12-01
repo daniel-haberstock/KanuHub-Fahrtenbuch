@@ -28,10 +28,10 @@ try {
     ]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/waters/list.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/waters/list.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'Fehler beim Laden der Gewässer: ' . ($e->getMessage() ?: get_class($e))
+        'error' => 'Fehler beim Laden der Gewässer'
     ]);
 }

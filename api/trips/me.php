@@ -70,6 +70,6 @@ try {
     jsonResponse(['success' => true, 'trips' => $trips, 'seasons' => $seasons, 'season' => $season]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/trips/me.php] ' . $e->getMessage());
+    error_log('[Kanuhub api/trips/me.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Fehler beim Laden'], 500);
 }

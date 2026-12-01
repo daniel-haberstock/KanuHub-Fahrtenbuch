@@ -19,6 +19,8 @@ header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Nur POST erlaubt'], 405);
@@ -140,6 +142,6 @@ try {
     jsonResponse(['success' => false, 'message' => 'Unbekannte Aktion'], 400);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/statistics/visibility.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/statistics/visibility.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

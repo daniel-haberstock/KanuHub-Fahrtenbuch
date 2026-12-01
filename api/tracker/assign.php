@@ -8,6 +8,8 @@ header('Content-Type: application/json');
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(['success' => false, 'message' => 'Nur POST erlaubt'], 405);
@@ -40,9 +42,11 @@ try {
     $timeout = (int)($cfg['tracker_heartbeat_timeout_s'] ?? 600);
     $minPct  = (int)($cfg['tracker_min_battery_pct']     ?? 30);
 
+    // Hinweis: charging-Filter bewusst entfernt - USB-versorgte Tracker
+    // duerfen ebenfalls zugewiesen werden.
     $t = $db->prepare("
         SELECT id FROM tracker
-        WHERE id = :tid AND aktiv = 1 AND status = 'idle' AND charging = 0
+        WHERE id = :tid AND aktiv = 1 AND status = 'idle'
           AND (battery_pct IS NULL OR battery_pct >= :minpct)
           AND last_seen >= (NOW() - INTERVAL :tout SECOND)
           AND NOT EXISTS (
@@ -83,6 +87,6 @@ try {
     if ($e->getCode() == 23000) {
         jsonResponse(['success' => true, 'message' => 'Bereits zugeordnet']);
     }
-    error_log('[Fahrtenbuch tracker/assign.php] ' . $e->getMessage());
+    error_log('[Kanuhub tracker/assign.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Serverfehler'], 500);
 }

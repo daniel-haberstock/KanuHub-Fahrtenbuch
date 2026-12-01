@@ -42,7 +42,7 @@ try {
     jsonResponse($result);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/termine] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/termine] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     jsonResponse([
         'success' => false,
         'message' => 'Termine konnten nicht geladen werden.',

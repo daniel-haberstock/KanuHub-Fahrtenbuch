@@ -105,7 +105,9 @@ try {
                 TIME_FORMAT(t.start_time, '%H:%i') as start_time
             FROM trips t
             LEFT JOIN boats b ON t.boat_id = b.id
-            WHERE t.is_completed = 0 AND t.trip_group_id IS NULL
+            WHERE t.is_completed = 0
+              AND t.trip_group_id IS NULL
+              AND t.session_group_id IS NULL   -- Tour-/Veranstaltungs-Fahrten gehören NICHT zu den Einzelfahrern
             ORDER BY t.start_time DESC
         ";
         $soloStmt = $db->prepare($soloQuery);
@@ -144,5 +146,5 @@ try {
 
 } catch (\Throwable $e) {
     error_log('[Fahrtenbuch api/trips/active-groups] Fehler: ' . $e->getMessage());
-    jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

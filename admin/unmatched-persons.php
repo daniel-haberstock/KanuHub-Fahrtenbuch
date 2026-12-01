@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Nicht zugeordnete Personen verwalten
+ * Kanuhub Fahrtenbuch - Nicht zugeordnete Personen verwalten
  *
  * Zeigt alle Personen aus dem EFA2-Import, die keinem Mitglied
  * zugeordnet werden konnten.

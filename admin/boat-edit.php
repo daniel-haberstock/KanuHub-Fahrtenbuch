@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Boot bearbeiten (Eigene Seite)
+ * Kanuhub Fahrtenbuch - Boot bearbeiten (Eigene Seite)
  *
  * Vollständige Bearbeitungsseite für ein Boot inkl. Steckbrief (JSON)
  * und Icon-Auswahl aus der boat_icons-Tabelle.
@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'laenge', 'breite', 'gewicht', 'material', 'steuerung', 'stauraum',
             'empfohlenes_gewicht', 'koerpergroesse', 'erfahrungslevel',
             'stabilitaet', 'geschwindigkeit', 'wendigkeit', 'wind_wellen',
-            'sitzkomfort', 'eigenheiten', 'schwaechen',
+            'sitzkomfort', 'eigenheiten', 'schwaechen', 'handhabung',
         ];
         foreach ($detailFields as $field) {
             $val = trim($_POST['detail_' . $field] ?? '');
@@ -126,7 +126,7 @@ $pageTitle = $isNew ? 'Neues Boot' : 'Boot bearbeiten: ' . ($boat['boat_name'] ?
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo e($pageTitle); ?> - Fahrtenbuch</title>
+    <title><?php echo e($pageTitle); ?> - Kanuhub Fahrtenbuch</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet">
@@ -381,7 +381,7 @@ $pageTitle = $isNew ? 'Neues Boot' : 'Boot bearbeiten: ' . ($boat['boat_name'] ?
                     <h6 class="text-muted mb-3">Paddler-Eignung</h6>
                     <div class="row g-3 mb-4">
                         <div class="col-md-4">
-                            <label class="form-label">Empfohlenes Gewicht</label>
+                            <label class="form-label">Paddlergewicht (empfohlen)</label>
                             <input type="text" class="form-control" name="detail_empfohlenes_gewicht"
                                    value="<?php echo e($details['empfohlenes_gewicht'] ?? ''); ?>" placeholder="z.B. 60-90 kg">
                         </div>
@@ -408,8 +408,17 @@ $pageTitle = $isNew ? 'Neues Boot' : 'Boot bearbeiten: ' . ($boat['boat_name'] ?
                     <div class="row g-3 mb-4">
                         <div class="col-md-3">
                             <label class="form-label">Stabilität</label>
-                            <input type="text" class="form-control" name="detail_stabilitaet"
-                                   value="<?php echo e($details['stabilitaet'] ?? ''); ?>" placeholder="z.B. hoch, mittel">
+                            <?php $stabVal = (string)($details['stabilitaet'] ?? ''); ?>
+                            <select class="form-select" name="detail_stabilitaet">
+                                <option value="">– unbekannt –</option>
+                                <?php foreach ([1 => 'Sehr kippelig', 2 => 'Kippelig', 3 => 'Mittel', 4 => 'Stabil', 5 => 'Sehr stabil'] as $sv => $sl): ?>
+                                <option value="<?php echo $sv; ?>" <?php echo $stabVal === (string)$sv ? 'selected' : ''; ?>><?php echo $sv . ' – ' . $sl; ?></option>
+                                <?php endforeach; ?>
+                                <?php if ($stabVal !== '' && !ctype_digit($stabVal)): ?>
+                                <option value="<?php echo e($stabVal); ?>" selected>Alt: <?php echo e($stabVal); ?> (bitte 1–5 wählen)</option>
+                                <?php endif; ?>
+                            </select>
+                            <div class="form-text">Wird in App und Fahrtenbuch als Balken angezeigt.</div>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Geschwindigkeit</label>
@@ -440,6 +449,11 @@ $pageTitle = $isNew ? 'Neues Boot' : 'Boot bearbeiten: ' . ($boat['boat_name'] ?
                             <label class="form-label">Typische Eigenheiten</label>
                             <textarea class="form-control wysiwyg" style="display:none" name="detail_eigenheiten" rows="3"
                                       placeholder="z.B. Kippt beim Einsteigen leicht, Steuer muss vor Ablegen ausgeklappt werden"><?php echo e($details['eigenheiten'] ?? ''); ?></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Hinweise zur Handhabung <small class="text-muted">(erscheint in der App vor dem Fahrtstart)</small></label>
+                            <textarea class="form-control" name="detail_handhabung" rows="2"
+                                      placeholder="z.B. Steuer vor dem Ablegen ausklappen · Spritzdecke im Regal 3"><?php echo e($details['handhabung'] ?? ''); ?></textarea>
                         </div>
                         <div class="col-12">
                             <label class="form-label">Bekannte Schwächen</label>

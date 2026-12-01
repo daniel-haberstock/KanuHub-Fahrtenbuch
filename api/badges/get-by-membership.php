@@ -75,6 +75,15 @@ try {
 
     $memberId = (int)$member['id'];
 
+    // Selbstheilung: qualifizierte, aber noch nicht vergebene Badges nachtragen.
+    // Noetig, weil nicht alle Abschluss-Wege (z.B. Tour-/Fahrt-Ende in der Mobile-App)
+    // den Badge-Check ausloesen. checkAndAward ist idempotent (INSERT IGNORE).
+    try {
+        BadgeChecker::checkAndAward($memberId, $db);
+    } catch (\Throwable $e) {
+        error_log('[Kanuhub get-by-membership.php] Badge-Selbstheilung fehlgeschlagen: ' . $e->getMessage());
+    }
+
     // Verdiente & neue Badges ermitteln
     $badges      = BadgeChecker::getMemberBadges($memberId, $db);
     $earnedKeys  = $badges['earned'];
@@ -121,7 +130,7 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/badges/get-by-membership.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/badges/get-by-membership.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => $e->getMessage() ?: get_class($e)]);
+    echo json_encode(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen']);
 }

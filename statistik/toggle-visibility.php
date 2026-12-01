@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch – Sichtbarkeits-Umschaltung (Mitglieder-Portal)
+ * Kanuhub Fahrtenbuch – Sichtbarkeits-Umschaltung (Mitglieder-Portal)
  *
  * Nimmt POST-Anfragen aus dem Einstellungs-Bereich entgegen,
  * verarbeitet die Sichtbarkeits-Änderung und leitet zurück zu /statistik/.
@@ -75,7 +75,7 @@ try {
     }
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch statistik/toggle-visibility.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub statistik/toggle-visibility.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
 }
 
 header('Location: /statistik/#section-einstellungen');

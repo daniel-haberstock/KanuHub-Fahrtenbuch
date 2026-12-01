@@ -19,7 +19,13 @@
  *   0 * * * * /usr/bin/php /pfad/admin/fetch-weather.php >> /pfad/admin/fetch-weather.log 2>&1
  */
 
-if (php_sapi_name() === 'cli') {
+// Cron/CLI-Erkennung: echte CLI ODER per php-cgi aus Cron gestartet (kein
+// Web-Request, also kein $_SERVER['REQUEST_METHOD']). Beide brauchen kein Auth.
+// Viele Hoster (z.B. IONOS/webspace-host) starten Cron über php-cgi, nicht CLI —
+// dort liefert php_sapi_name() 'cgi-fcgi', daher reicht der reine CLI-Check nicht.
+$isCron = (PHP_SAPI === 'cli') || empty($_SERVER['REQUEST_METHOD']);
+
+if ($isCron) {
     require_once __DIR__ . '/../config/config.php';
 } elseif (
     isset($_GET['token']) &&
@@ -34,7 +40,7 @@ if (php_sapi_name() === 'cli') {
 
 require_once __DIR__ . '/../config/database.php';
 
-$debug = isset($_GET['debug']) || php_sapi_name() === 'cli';
+$debug = isset($_GET['debug']) || $isCron;
 $db    = Database::getInstance()->getConnection();
 
 // ── Hilfsfunktionen ───────────────────────────────────────────────────────
@@ -46,26 +52,42 @@ function fw_log(string $msg): void {
     error_log('[fetch-weather] ' . $msg);
 }
 
-function fw_curl(string $url): ?string {
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_TIMEOUT        => 10,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; Fahrtenbuch/2026)',
-        CURLOPT_HTTPHEADER     => ['Accept: application/json,text/html,*/*'],
-    ]);
-    $body = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err  = curl_error($ch);
-    curl_close($ch);
+function fw_curl(string $url, int $attempts = 3): ?string {
+    $lastCode = 0;
+    $lastErr  = '';
 
-    if ($body === false || $code !== 200) {
-        fw_log("HTTP $code bei $url" . ($err ? " — $err" : ''));
-        return null;
+    for ($i = 0; $i < $attempts; $i++) {
+        // Backoff vor Wiederholungen: 2s, 4s (gekappt bei 8s).
+        if ($i > 0) sleep(min(2 ** $i, 8));
+
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; Kanuhub-Fahrtenbuch/2026)',
+            CURLOPT_HTTPHEADER     => ['Accept: application/json,text/html,*/*'],
+        ]);
+        $body = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+
+        if ($body !== false && $code === 200) return $body;
+
+        $lastCode = $code;
+        $lastErr  = $err;
+
+        // Nur bei vorübergehenden Fehlern erneut versuchen: 429 (Rate-Limit,
+        // auf Shared Hosting durch andere Mieter auf derselben IP), 5xx, Netzwerk.
+        $transient = ($code === 429 || $code >= 500 || $code === 0);
+        if (!$transient) break;
     }
-    return $body;
+
+    fw_log("HTTP $lastCode bei $url" . ($lastErr ? " — $lastErr" : '')
+         . ($attempts > 1 ? " (nach $attempts Versuchen)" : ''));
+    return null;
 }
 
 function fw_insert(PDO $db, string $type, array $data): void {
@@ -131,7 +153,7 @@ if ($omBody) {
         $forecast = [];
         foreach ($times as $i => $t) {
             if (strtotime($t) < $nowTs - 1800) continue;
-            if (count($forecast) >= 24) break;
+            if (count($forecast) >= 48) break;   // heute + Folgetag
             $forecast[] = [
                 'time'  => $t,
                 'speed' => $speeds[$i] ?? null,
@@ -159,10 +181,10 @@ if ($omBody) {
 
 // ── 2. Pegel — 1× täglich via Driver ─────────────────────────────────────
 
-if (function_exists('pegel_fetch')) {
+if (function_exists('kh_pegel_fetch')) {
     if (!fw_has_today($db, 'pegel')) {
         fw_log('Pegel: abrufen (Driver: ' . $driverName . ')...');
-        $cmVal = pegel_fetch();
+        $cmVal = kh_pegel_fetch();
         if ($cmVal !== null) {
             fw_insert($db, 'pegel', ['value_cm' => $cmVal]);
             fw_log('Pegel: OK — ' . $cmVal . ' cm');
@@ -173,15 +195,15 @@ if (function_exists('pegel_fetch')) {
         fw_log('Pegel: bereits heute gespeichert, kein Abruf nötig');
     }
 } else {
-    fw_log('Pegel: kein Driver geladen (pegel_fetch nicht definiert)');
+    fw_log('Pegel: kein Driver geladen (kh_pegel_fetch nicht definiert)');
 }
 
 // ── 3. Wassertemperatur — 1× täglich via Driver ───────────────────────────
 
-if (function_exists('watertemp_fetch')) {
+if (function_exists('kh_watertemp_fetch')) {
     if (!fw_has_today($db, 'watertemp')) {
         fw_log('Wassertemp: abrufen (Driver: ' . $driverName . ')...');
-        $wtVal = watertemp_fetch();
+        $wtVal = kh_watertemp_fetch();
         if ($wtVal !== null) {
             fw_insert($db, 'watertemp', ['value' => $wtVal]);
             fw_log('Wassertemp: OK — ' . $wtVal . ' °C');
@@ -192,7 +214,7 @@ if (function_exists('watertemp_fetch')) {
         fw_log('Wassertemp: bereits heute gespeichert, kein Abruf nötig');
     }
 } else {
-    fw_log('Wassertemp: kein Driver geladen (watertemp_fetch nicht definiert)');
+    fw_log('Wassertemp: kein Driver geladen (kh_watertemp_fetch nicht definiert)');
 }
 
 fw_log('=== Fertig ===');

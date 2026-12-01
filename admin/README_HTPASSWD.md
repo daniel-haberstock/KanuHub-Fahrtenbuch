@@ -7,7 +7,7 @@ Für den Passwortschutz des Admin-Bereichs muss eine `.htpasswd`-Datei erstellt 
 ### Über die Kommandozeile:
 
 ```bash
-cd /mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/
+cd /pfad/zum/fahrtenbuch/admin/
 htpasswd -c .htpasswd admin
 ```
 
@@ -20,7 +20,7 @@ Falls `htpasswd` nicht verfügbar ist, können Sie einen Online-Generator verwen
 - https://www.web2generators.com/apache-tools/htpasswd-generator
 
 Erstellen Sie dort ein Passwort-Hash und speichern Sie das Ergebnis in:
-`/mnt/web114/e1/80/5535580/htdocs/fahrtenbuch_1/admin/.htpasswd`
+`/pfad/zum/fahrtenbuch/admin/.htpasswd`
 
 Format der .htpasswd:
 ```

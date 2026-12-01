@@ -61,7 +61,7 @@ try {
     echo json_encode(['success' => true, 'trips' => $trips]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch trips/recent] ' . $e->getMessage());
+    error_log('[Kanuhub trips/recent] ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Datenbankfehler']);
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Mitgliederliste / Mitgliederverwaltung
+ * Kanuhub Fahrtenbuch - Mitgliederliste / Mitgliederverwaltung
  *
  * Im REDAXO-Modus (REDAXO_API_TOKEN gesetzt): Nur-Lese-Ansicht
  * Ohne REDAXO: Volles CRUD wie bisher

@@ -13,17 +13,21 @@ set_error_handler(function($severity, $msg, $file, $line) {
     throw new ErrorException($msg, 0, $severity, $file, $line);
 });
 set_exception_handler(function(\Throwable $e) {
-    error_log('[Fahrtenbuch end.php] UNCAUGHT: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub end.php] UNCAUGHT: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'message' => 'Serverfehler: ' . ($e->getMessage() ?: get_class($e))
+        'message' => 'Serverfehler – bitte später erneut versuchen'
     ]);
     exit;
 });
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/GuestRegistry.php';
+require_once __DIR__ . '/../../includes/SessionGroupManager.php';
+require_once __DIR__ . '/../_auth_write.php';
+requireWriteAuth();
 
 // Badge-Klassen OPTIONAL laden (verhindert 500 bei fehlenden Tabellen/PHP-Fehlern)
 $badgesAvailable = false;
@@ -32,7 +36,7 @@ try {
     require_once __DIR__ . '/../../includes/BadgeRenderer.php';
     $badgesAvailable = true;
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch end.php] Badge-Klassen konnten nicht geladen werden: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub end.php] Badge-Klassen konnten nicht geladen werden: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -118,7 +122,23 @@ try {
         $db->prepare("UPDATE $tripTable SET trip_experiences = :exp, trip_notes = :notes WHERE id = :id")
            ->execute(['exp' => $expJson, 'notes' => ($tripNotes !== '' ? $tripNotes : null), 'id' => $tripId]);
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch end.php] trip_experiences/trip_notes konnten nicht gespeichert werden: ' . $e->getMessage());
+        error_log('[Kanuhub end.php] trip_experiences/trip_notes konnten nicht gespeichert werden: ' . $e->getMessage());
+    }
+
+    // ── Gast-Statistik fortschreiben (nur fuer normale Fahrten, nicht Trailer) ──
+    if ($tripTable === 'trips') {
+        try {
+            $crewTable = 'trip_crew';
+            $guestStmt = $db->prepare(
+                "SELECT guest_id FROM $crewTable WHERE trip_id = :tid AND guest_id IS NOT NULL"
+            );
+            $guestStmt->execute(['tid' => $tripId]);
+            foreach ($guestStmt->fetchAll(PDO::FETCH_COLUMN) as $gid) {
+                GuestRegistry::incrementTripStats((int)$gid, (float)$distance, $db);
+            }
+        } catch (\Throwable $e) {
+            error_log('[Kanuhub end.php] Gast-Stats Fehler: ' . $e->getMessage());
+        }
     }
 
     // ── Badge-Check für Crew-Mitglieder ──────────────────────────
@@ -145,7 +165,7 @@ try {
             }
         } catch (\Throwable $e) {
             // Badge-Check ist optional – Fehler nicht nach außen geben
-            error_log('[Fahrtenbuch end.php] Badge-Check Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+            error_log('[Kanuhub end.php] Badge-Check Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         }
     }
 
@@ -157,7 +177,7 @@ try {
             $tripDate = $tripDateStmt->fetchColumn();
 
             if (!$tripDate) {
-                error_log("[Fahrtenbuch end.php] E-Mail-Queue: start_date ist leer für trip_id=$tripId");
+                error_log("[Kanuhub end.php] E-Mail-Queue: start_date ist leer für trip_id=$tripId");
             } else {
                 $weekKey = date('Y-\WW', strtotime($tripDate));
 
@@ -170,7 +190,7 @@ try {
                 $crewStmt->execute(['id' => $tripId]);
                 $crewRows = $crewStmt->fetchAll(PDO::FETCH_ASSOC);
 
-                error_log("[Fahrtenbuch end.php] E-Mail-Queue: trip_id=$tripId, date=$tripDate, week=$weekKey, crew=" . count($crewRows));
+                error_log("[Kanuhub end.php] E-Mail-Queue: trip_id=$tripId, date=$tripDate, week=$weekKey, crew=" . count($crewRows));
 
                 // Mitglieds-IDs sammeln (member_id direkt oder aus member_name parsen)
                 $memberIds = [];
@@ -185,14 +205,14 @@ try {
                         $resolvedId = $resolveStmt->fetchColumn();
                         if ($resolvedId) {
                             $memberIds[] = (int)$resolvedId;
-                            error_log("[Fahrtenbuch end.php] E-Mail-Queue: member_name='{$crew['member_name']}' → member_id=$resolvedId (via membership_no=$membershipNo)");
+                            error_log("[Kanuhub end.php] E-Mail-Queue: member_name='{$crew['member_name']}' → member_id=$resolvedId (via membership_no=$membershipNo)");
                         }
                     }
                 }
                 $memberIds = array_unique($memberIds);
 
                 if (empty($memberIds)) {
-                    error_log("[Fahrtenbuch end.php] E-Mail-Queue: Keine Mitglieder-IDs gefunden");
+                    error_log("[Kanuhub end.php] E-Mail-Queue: Keine Mitglieder-IDs gefunden");
                 } else {
                     // Benachrichtigungs-Einstellungen für alle gefundenen Mitglieder laden
                     $placeholders = implode(',', array_fill(0, count($memberIds), '?'));
@@ -210,7 +230,7 @@ try {
 
                     $inserted = 0;
                     foreach ($settingsRows as $member) {
-                        error_log("[Fahrtenbuch end.php] E-Mail-Queue: member_id={$member['id']}, after_trip={$member['email_notify_after_trip']}, weekly={$member['email_notify_weekly']}");
+                        error_log("[Kanuhub end.php] E-Mail-Queue: member_id={$member['id']}, after_trip={$member['email_notify_after_trip']}, weekly={$member['email_notify_weekly']}");
                         if ($member['email_notify_after_trip']) {
                             $insertNotify->execute(['mid' => $member['id'], 'type' => 'trip', 'ref' => $tripDate]);
                             $inserted++;
@@ -220,11 +240,11 @@ try {
                             $inserted++;
                         }
                     }
-                    error_log("[Fahrtenbuch end.php] E-Mail-Queue: $inserted Einträge eingefügt");
+                    error_log("[Kanuhub end.php] E-Mail-Queue: $inserted Einträge eingefügt");
                 }
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch end.php] E-Mail-Queue FEHLER: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+            error_log('[Kanuhub end.php] E-Mail-Queue FEHLER: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         }
     }
 
@@ -302,7 +322,7 @@ try {
                         }
                     }
                 } catch (\Throwable $e) {
-                    error_log('[Fahrtenbuch end.php] E-Mail-Queue Gruppen-Trip #' . $groupTripId . ': ' . $e->getMessage());
+                    error_log('[Kanuhub end.php] E-Mail-Queue Gruppen-Trip #' . $groupTripId . ': ' . $e->getMessage());
                 }
 
                 // Badge-Check für diesen Gruppen-Trip
@@ -324,7 +344,7 @@ try {
                             }
                         }
                     } catch (\Throwable $e) {
-                        error_log('[Fahrtenbuch end.php] Badge-Check Gruppen-Trip #' . $groupTripId . ': ' . $e->getMessage());
+                        error_log('[Kanuhub end.php] Badge-Check Gruppen-Trip #' . $groupTripId . ': ' . $e->getMessage());
                     }
                 }
             }
@@ -346,6 +366,37 @@ try {
                 $newBadgesCount = count($allBadgeKeys);
                 $newBadgesHtml  = BadgeRenderer::renderBadgeList($allBadgeKeys);
             }
+        }
+    }
+
+    // ── Veranstaltung automatisch abschliessen ───────────────────
+    // Wenn die gerade beendete Etappe die LETZTE offene einer Wanderfahrt /
+    // Regatta / eines Trainingslagers war, wird die Veranstaltung geschlossen.
+    // Bei mehrtaegigen Touren erst ab dem geplanten Enddatum — siehe
+    // SessionGroupManager::autoCompleteIfFinished().
+    $closedSessionGroups = [];
+    if ($tripTable === 'trips') {
+        try {
+            $sgIds = [(int)$tripId];
+            foreach ((array)$groupEndTripIds as $gid) {
+                $gid = (int)$gid;
+                if ($gid > 0) $sgIds[] = $gid;
+            }
+            $sgPh = implode(',', array_fill(0, count($sgIds), '?'));
+            $sgLookup = $db->prepare(
+                "SELECT DISTINCT session_group_id FROM trips
+                 WHERE id IN ($sgPh) AND session_group_id IS NOT NULL"
+            );
+            $sgLookup->execute($sgIds);
+
+            foreach ($sgLookup->fetchAll(PDO::FETCH_COLUMN) as $sgId) {
+                if (SessionGroupManager::autoCompleteIfFinished((int)$sgId, $db)) {
+                    $closedSessionGroups[] = (int)$sgId;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Darf das Beenden der Fahrt niemals scheitern lassen
+            error_log('[Kanuhub end.php] Auto-Abschluss Veranstaltung Fehler: ' . $e->getMessage());
         }
     }
 
@@ -391,7 +442,7 @@ try {
             'month_diff'      => $mCurrent - $mLast,
         ];
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch end.php] Club-Fortschritt Fehler: ' . $e->getMessage());
+        error_log('[Kanuhub end.php] Club-Fortschritt Fehler: ' . $e->getMessage());
     }
 
     // ── Crew-Statistiken (pro Mitglied: Saison-km, Rang, Badges) ──
@@ -489,7 +540,7 @@ try {
                 ];
             }
         } catch (\Throwable $e) {
-            error_log('[Fahrtenbuch end.php] Crew-Stats Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+            error_log('[Kanuhub end.php] Crew-Stats Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
         }
     }
 
@@ -527,7 +578,7 @@ try {
             }
         }
     } catch (\Throwable $e) {
-        error_log('[Fahrtenbuch end.php] Tracker-Session-Ende Fehler: ' . $e->getMessage());
+        error_log('[Kanuhub end.php] Tracker-Session-Ende Fehler: ' . $e->getMessage());
     }
 
     jsonResponse([
@@ -541,11 +592,12 @@ try {
         'crew_stats'         => $crewStats,
         'boat_note_end'      => $boatNoteEnd,
         'group_ended_count'  => $groupEndedCount,
+        'session_groups_completed' => $closedSessionGroups ?? [],
         'trip_id'            => (int)$tripId,
         'has_tracker_session'=> !empty($tSess),
     ]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch end.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub end.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

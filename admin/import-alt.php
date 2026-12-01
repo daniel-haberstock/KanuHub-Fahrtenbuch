@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Import alter EFA2-Daten
+ * Kanuhub Fahrtenbuch - Import alter EFA2-Daten
  *
  * Einmaliger Import aller historischen Fahrten aus den EFA2-XML-Exporten.
  * Skript im Browser aufrufen: /admin/import-alt.php

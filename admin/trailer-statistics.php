@@ -1,6 +1,6 @@
 <?php
 /**
- * Fahrtenbuch - Anhänger-Statistik (nur Admin)
+ * Kanuhub Fahrtenbuch - Anhänger-Statistik (nur Admin)
  */
 
 require_once __DIR__ . '/auth_check.php';

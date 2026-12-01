@@ -39,13 +39,14 @@ try {
     $minPct  = (int)($cfg['tracker_min_battery_pct']     ?? 30);
 
     // Verfügbare Tracker
+    // Hinweis: charging-Filter bewusst entfernt - USB-versorgte Tracker
+    // (z.B. Demo-/Festeinbau am Strom) sollen ebenfalls waehlbar sein.
     $stmt = $db->prepare("
         SELECT t.id, t.nummer, t.battery_pct, t.battery_mv, t.charging, t.last_seen
         FROM tracker t
         WHERE t.aktiv = 1
           AND t.status = 'idle'
           AND (t.battery_pct IS NULL OR t.battery_pct >= :minpct)
-          AND t.charging = 0
           AND t.last_seen >= (NOW() - INTERVAL :tout SECOND)
           AND NOT EXISTS (
             SELECT 1 FROM tracker_sessions s
@@ -72,6 +73,6 @@ try {
     ]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch tracker/available.php] ' . $e->getMessage());
+    error_log('[Kanuhub tracker/available.php] ' . $e->getMessage());
     jsonResponse(['success' => false, 'message' => 'Serverfehler'], 500);
 }

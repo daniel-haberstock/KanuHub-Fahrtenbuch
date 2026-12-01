@@ -11,7 +11,7 @@ require_once __DIR__ . '/../../includes/functions.php';
 
 try {
     $db = Database::getInstance()->getConnection();
-    $prefix = defined('CLUB_BOAT_PREFIX') ? CLUB_BOAT_PREFIX : 'Verein';
+    $prefix = defined('CLUB_BOAT_PREFIX') ? CLUB_BOAT_PREFIX : 'KH';
 
     $query = "
         SELECT id, boat_name, boat_type, seats
@@ -28,6 +28,6 @@ try {
     jsonResponse(['success' => true, 'boats' => $boats]);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/boats/club.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    jsonResponse(['success' => false, 'message' => $e->getMessage() ?: get_class($e)], 500);
+    error_log('[Kanuhub api/boats/club.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    jsonResponse(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen'], 500);
 }

@@ -157,7 +157,7 @@ try {
     ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 
 } catch (\Throwable $e) {
-    error_log('[Fahrtenbuch api/statistics/club.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[Kanuhub api/statistics/club.php] Fehler: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => $e->getMessage() ?: get_class($e)]);
+    echo json_encode(['success' => false, 'message' => 'Serverfehler – bitte später erneut versuchen']);
 }
